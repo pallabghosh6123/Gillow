@@ -1666,7 +1666,10 @@ const SidebarCard = ({ patent, view, remainingLifeLabel, shareFeedback, onShare 
           <div className="rounded-xl border border-[#e4e5e6] bg-[#f7f7f8] p-6">
             {hasStrength && (
               <>
-                <p className="text-sm font-semibold text-[#18428f]">Quality score</p>
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                  <p className="text-sm font-semibold text-[#18428f]">Quality score</p>
+                  <Link to="/methodology" className={cn('rounded text-xs font-medium text-[#18428f] underline underline-offset-2 hover:no-underline', FOCUS)}>How is this calculated?</Link>
+                </div>
                 <p className="mt-2 flex items-baseline gap-2 text-[#18428f]">
                   <span className="text-[3.5rem] font-semibold leading-none tracking-tight tabular-nums">{view.strength}</span>
                   <span className="text-base font-medium text-slate-500">out of 100</span>

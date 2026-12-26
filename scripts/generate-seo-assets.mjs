@@ -53,7 +53,7 @@ const buildRoutes = async () => {
   }
 
   const publicationNumbers = Array.from(source.matchAll(/"Publication Number":"([^"]+)"/g)).map((match) => match[1]);
-  const routes = new Set(['/', '/browse', '/search', '/landscape-preview', '/saved']);
+  const routes = new Set(['/', '/browse', '/search', '/landscape-preview', '/saved', '/methodology']);
 
   for (const domain of domains) {
     const domainSlug = slugify(domain);

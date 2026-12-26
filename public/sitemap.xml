@@ -21,6 +21,11 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://patindex.greyb.com/methodology</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://patindex.greyb.com/patent/US11540794B2</loc>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>

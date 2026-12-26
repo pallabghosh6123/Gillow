@@ -181,6 +181,17 @@ export const getSeoMeta = (location: RouteLocation): SeoMeta => {
     );
   }
 
+  if (pathname === '/methodology') {
+    return buildSiteMeta(
+      pathname,
+      search,
+      `How the Patent Quality Score Is Calculated | ${SITE_NAME}`,
+      'How the patent quality score is calculated: what goes into it, weights, data sources, missing data, limitations, and version.',
+      'index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1',
+      'website',
+    );
+  }
+
   if (pathname.startsWith('/domains/')) {
     const slug = pathname.split('/')[2] || '';
     const domain = getDomainDetailBySlug(slug);
@@ -305,7 +316,7 @@ export const getSeoScripts = (location: RouteLocation) => {
 
 export const getPublicRoutes = () => {
   const domains = getDomainDetails();
-  const routes = new Set<string>(['/', '/browse', '/search', '/landscape-preview', '/saved']);
+  const routes = new Set<string>(['/', '/browse', '/search', '/landscape-preview', '/saved', '/methodology']);
 
   domains.forEach((domain) => {
     routes.add(`/domains/${domain.slug}`);

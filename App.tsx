@@ -8,6 +8,7 @@ import DomainDetail from './pages/DomainDetail';
 import PatentDetail from './pages/PatentDetailRedesign';
 import LandscapePreview from './pages/LandscapePreview';
 import Saved from './pages/Saved';
+import Methodology from './pages/Methodology';
 import NotFound from './pages/NotFound';
 import { GillowProvider } from './context/GillowContext';
 
@@ -65,6 +66,7 @@ const AppShell: React.FC = () => {
             <Route path="/technology/:techId" element={<TechDetail key={`${routeKey}:technology`} />} />
             <Route path="/patent/:patentId" element={<PatentDetail key={`${routeKey}:patent`} />} />
             <Route path="/saved" element={<Saved key={`${routeKey}:saved`} />} />
+            <Route path="/methodology" element={<Methodology key={`${routeKey}:methodology`} />} />
             <Route path="/404" element={<NotFound key={`${routeKey}:404`} />} />
             <Route path="*" element={<Navigate key={`${routeKey}:wildcard`} to="/404" replace />} />
           </Routes>
