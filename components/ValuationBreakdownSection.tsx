@@ -71,7 +71,7 @@ const ValuationBreakdownSection: React.FC<ValuationBreakdownSectionProps> = ({
         </h3>
         {valuationLabel !== 'Not listed' && (
           <p className="mt-2 text-sm text-slate-600">
-            How the {valuationLabel} valuation is calculated
+            How the indicative {valuationLabel} valuation is calculated
           </p>
         )}
       </div>

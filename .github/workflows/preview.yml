@@ -1,0 +1,75 @@
+name: Preview PatIndex
+
+on:
+  push:
+    branches:
+      - patent-page
+
+permissions:
+  contents: read
+
+concurrency:
+  group: patindex-preview
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    runs-on: self-hosted
+
+    steps:
+      - name: Checkout latest code
+        uses: actions/checkout@v4
+
+      # Preview-only changes are made on a temporary copy, so the files that
+      # production builds from (index.html, nginx.conf) are never edited.
+      - name: Prepare preview copy (noindex, no Google Tag Manager)
+        run: |
+          set -euo pipefail
+          SRC="$RUNNER_TEMP/patindex-preview-src"
+          rm -rf "$SRC"
+          mkdir -p "$SRC"
+          git archive HEAD | tar -x -C "$SRC"
+
+          sed -i \
+            -e '/<!-- Google Tag Manager -->/,/<!-- End Google Tag Manager -->/d' \
+            -e '/<!-- Google Tag Manager (noscript) -->/,/<!-- End Google Tag Manager (noscript) -->/d' \
+            -e '/rel="preconnect".*googletagmanager/d' \
+            "$SRC/index.html"
+          sed -i '/server_name _;/a\    add_header X-Robots-Tag "noindex" always;' "$SRC/nginx.conf"
+
+          # Stop here if either change did not apply.
+          if grep -qE 'googletagmanager|GTM-' "$SRC/index.html"; then
+            echo "Google Tag Manager is still in index.html"
+            exit 1
+          fi
+          grep -q 'id="root"' "$SRC/index.html"
+          grep -q 'X-Robots-Tag "noindex" always' "$SRC/nginx.conf"
+
+      - name: Build preview image
+        run: docker build -t patindex-preview:${{ github.sha }} "$RUNNER_TEMP/patindex-preview-src"
+
+      - name: Remove old preview container
+        run: |
+          docker stop patindex-preview 2>/dev/null || true
+          docker rm patindex-preview 2>/dev/null || true
+
+      - name: Start updated preview container
+        run: |
+          docker run -d \
+            --name patindex-preview \
+            -p 8086:80 \
+            --restart unless-stopped \
+            patindex-preview:${{ github.sha }}
+
+      - name: Verify preview
+        run: |
+          set -euo pipefail
+          sleep 5
+          docker ps --filter "name=patindex-preview"
+          curl --fail --silent --show-error -D headers.txt -o page.html http://localhost:8086/
+          grep -i '^x-robots-tag: noindex' headers.txt
+          if grep -qE 'googletagmanager|GTM-' page.html; then
+            echo "Google Tag Manager is still in the preview page"
+            exit 1
+          fi
+          echo "Preview is up on port 8086"
