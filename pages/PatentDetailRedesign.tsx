@@ -35,6 +35,7 @@ import CitationIntelligenceSection from '../components/CitationIntelligenceSecti
 import { MarketPanel } from '../components/MarketPanel';
 import { LicensingPanel } from '../components/LicensingPanel';
 import LockedSection from '../components/LockedSection';
+import SourcesSection from '../components/SourcesSection';
 import QuickJumpNavigation, { type QuickJumpItem } from '../components/QuickJumpNavigation';
 
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -46,34 +47,22 @@ const CONTINUITY_NOT_LINKED_MESSAGE =
 
 const QUICK_JUMP_ITEMS: QuickJumpItem[] = [
   { id: 'overview', label: 'Overview' },
-  { id: 'timeline', label: 'Timeline' },
-  { id: 'claims', label: 'Claims' },
-  { id: 'classification', label: 'Classification' },
-  { id: 'strength', label: 'IP Strength' },
-  { id: 'citations', label: 'Citations' },
-  { id: 'prosecution', label: 'Prosecution' },
-  { id: 'ownership', label: 'Ownership' },
-  { id: 'fees', label: 'Fee Status' },
-  { id: 'risk', label: 'Risk' },
-  { id: 'market', label: 'Market' },
-  { id: 'licensing', label: 'Licensing' },
-  { id: 'technology', label: 'Technology' },
-  { id: 'geography', label: 'Global Map' },
-  { id: 'valuation-breakdown', label: 'Valuation' },
-  { id: 'examination', label: 'Examination' },
-  { id: 'continuity', label: 'Continuity' },
-  { id: 'government', label: 'Government' },
-  { id: 'analysis', label: 'Analysis' },
-  { id: 'related', label: 'Related' },
+  { id: 'summary', label: 'Summary' },
+  { id: 'quality', label: 'Quality & valuation' },
+  { id: 'invention', label: 'Invention & claims' },
+  { id: 'evidence', label: 'Technical evidence' },
+  { id: 'comparison', label: 'Comparison' },
+  { id: 'legal', label: 'Legal & ownership' },
+  { id: 'commercial', label: 'Market & licensing' },
+  { id: 'coverage', label: 'Classification & geography' },
+  { id: 'sources', label: 'Sources' },
 ];
 
-const ANALYSIS_SECTIONS = [
-  'Why is this company relevant?',
-  'Problem, solution and mechanism',
-  'Technical evidence',
-  'How it compares with similar patents',
-  'Commercial applications and licensing signals',
-];
+// Space left above a section for the sticky site header.
+const QUICK_JUMP_OFFSET = 100;
+
+// index.css makes #root the scrolling element, so scrolling the window would move the whole app off screen.
+const getPageScroller = (): HTMLElement => document.getElementById('root') || document.documentElement;
 
 const COUNTRY_CODES: Record<string, string> = {
   'United States of America': 'US',
@@ -673,99 +662,11 @@ const PatentDetailRedesign: React.FC = () => {
   const [activeJumpId, setActiveJumpId] = useState('overview');
   const [availableJumpIds, setAvailableJumpIds] = useState<string[]>([]);
   const view = useMemo(() => (patent ? makeView(patent, catalog) : null), [patent, catalog]);
-  const visibleQuickJumpItems = useMemo(() => {
-    if (!patent || !view) {
-      return QUICK_JUMP_ITEMS.filter((item) => item.id === 'overview');
-    }
-
-    const hasClaimsSection =
-      patent.totalClaims > 0 ||
-      patent.independentClaimsCount > 0 ||
-      patent.dependentClaimsCount > 0;
-    const hasClassificationSection = hasText(patent.primaryCpc) || view.classifications.length > 0;
-    const hasStrengthSection =
-      view.strength !== null ||
-      isKnownNumber(patent.totalPatentScore) ||
-      valuationMetricValues(patent.valuationMetrics).some((value) => isKnownNumber(value));
-    const hasCitationSection = hasCitationData(patent);
-    const hasProsecutionSection =
-      hasText(patent.firstActionDate) ||
-      hasText(patent.allowanceDate) ||
-      isKnownNumber(patent.prosecutionDuration) ||
-      isKnownNumber(patent.officeActionsCount) ||
-      isKnownNumber(patent.rceCount);
-    const hasOwnershipSection =
-      hasItems(patent.currentAssignees) ||
-      hasItems(patent.originalAssignees) ||
-      hasItems(patent.inventors) ||
-      hasItems(patent.applicants);
-    const hasFeeSection =
-      hasText(patent.maintenanceFees.year3_5Text) ||
-      hasText(patent.maintenanceFees.year7_5Text) ||
-      hasText(patent.maintenanceFees.year11_5Text) ||
-      hasText(patent.maintenanceFees.totalPendingText) ||
-      isKnownNumber(patent.maintenanceFees.year3_5) ||
-      isKnownNumber(patent.maintenanceFees.year7_5) ||
-      isKnownNumber(patent.maintenanceFees.year11_5) ||
-      isKnownNumber(patent.maintenanceFees.totalPending);
-    const hasRiskSection =
-      isKnownNumber(patent.infringementRiskScore) ||
-      patent.ftoStatus !== 'Unknown' ||
-      hasItems(patent.iprPgr) ||
-      patent.flags.litigation ||
-      patent.flags.ptab ||
-      patent.flags.opposition;
-    const hasMarketSection = hasMarketData(patent);
-    const hasLicensingSection = hasLicensingData(patent);
-    const hasTechnologySection =
-      hasText(patent.domain) ||
-      hasItems(patent.domains) ||
-      hasText(patent.subdomain) ||
-      isKnownNumber(patent.technologyReadinessLevel) ||
-      hasText(patent.trlDescription) ||
-      hasItems(patent.commercialApplications);
-    const hasGeographySection =
-      hasItems(patent.countries) ||
-      hasItems(patent.inpadocFamilyMembers);
-    const hasValuationBreakdownSection = valuationMetricValues(patent.valuationMetrics).some((value) =>
-      isKnownNumber(value),
-    );
-    const hasExaminationSection =
-      hasText(patent.gau) ||
-      hasText(patent.gauDefinition) ||
-      hasText(patent.patentType) ||
-      hasText(patent.entityType) ||
-      hasItems(patent.trackOneCodes) ||
-      hasItems(patent.nonPublicationCodes);
-    const hasGovernmentSection =
-      patent.flags.governmentInterest ||
-      patent.flags.sep ||
-      hasItems(patent.fit);
-    const hasRelatedSection = related.length > 0;
-    const visibleIds = new Set([
-      'overview',
-      'timeline',
-      ...(hasClaimsSection ? ['claims'] : []),
-      ...(hasClassificationSection ? ['classification'] : []),
-      ...(hasStrengthSection ? ['strength'] : []),
-      ...(hasCitationSection ? ['citations'] : []),
-      ...(hasProsecutionSection ? ['prosecution'] : []),
-      ...(hasOwnershipSection ? ['ownership'] : []),
-      ...(hasFeeSection ? ['fees'] : []),
-      ...(hasRiskSection ? ['risk'] : []),
-      ...(hasMarketSection ? ['market'] : []),
-      ...(hasLicensingSection ? ['licensing'] : []),
-      ...(hasTechnologySection ? ['technology'] : []),
-      ...(hasGeographySection ? ['geography'] : []),
-      ...(hasValuationBreakdownSection ? ['valuation-breakdown'] : []),
-      ...(hasExaminationSection ? ['examination'] : []),
-      ...(hasGovernmentSection ? ['government'] : []),
-      'analysis',
-      ...(hasRelatedSection ? ['related'] : []),
-    ]);
-
-    return QUICK_JUMP_ITEMS.filter((item) => visibleIds.has(item.id));
-  }, [patent, related, view]);
+  // Groups that always hold content are always listed; the effect below drops any that did not render.
+  const visibleQuickJumpItems = useMemo(
+    () => (patent && view ? QUICK_JUMP_ITEMS : QUICK_JUMP_ITEMS.filter((item) => item.id === 'overview')),
+    [patent, view],
+  );
 
   useEffect(() => {
     let alive = true;
@@ -835,61 +736,23 @@ const PatentDetailRedesign: React.FC = () => {
       .filter(
         (entry): entry is { id: string; element: HTMLElement } => Boolean(entry.element),
       )
-      .sort((left, right) => left.element.offsetTop - right.element.offsetTop);
+      .sort((left, right) => left.element.getBoundingClientRect().top - right.element.getBoundingClientRect().top);
 
-    const visibleEntries = new Map<string, IntersectionObserverEntry>();
     const availableIds = sectionNodes.map((entry) => entry.id);
     setAvailableJumpIds(availableIds);
 
+    const scroller = getPageScroller();
     const updateFromScrollPosition = () => {
-      const threshold = window.scrollY + 120;
-      let currentId = availableIds[0] || 'overview';
-
-      sectionNodes.forEach((entry) => {
-        if (entry.element.offsetTop <= threshold) {
-          currentId = entry.id;
-        }
-      });
-
-      setActiveJumpId(currentId);
+      const atEnd = scroller.scrollTop > 0 && scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2;
+      const passed = sectionNodes.filter((entry) => entry.element.getBoundingClientRect().top <= QUICK_JUMP_OFFSET + 20);
+      const current = atEnd ? sectionNodes[sectionNodes.length - 1] : passed[passed.length - 1];
+      setActiveJumpId(current?.id || availableIds[0] || 'overview');
     };
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          visibleEntries.set(entry.target.id, entry);
-        });
-
-        const intersecting = Array.from(visibleEntries.values())
-          .filter((entry) => entry.isIntersecting)
-          .sort(
-            (left, right) =>
-              Math.abs(left.boundingClientRect.top - 110) -
-              Math.abs(right.boundingClientRect.top - 110),
-          );
-
-        if (intersecting.length > 0) {
-          setActiveJumpId(intersecting[0].target.id);
-          return;
-        }
-
-        updateFromScrollPosition();
-      },
-      {
-        rootMargin: '-100px 0px -55% 0px',
-        threshold: [0, 0.15, 0.35, 0.6, 1],
-      },
-    );
-
-    sectionNodes.forEach((entry) => observer.observe(entry.element));
     updateFromScrollPosition();
+    scroller.addEventListener('scroll', updateFromScrollPosition, { passive: true });
 
-    window.addEventListener('scroll', updateFromScrollPosition, { passive: true });
-
-    return () => {
-      observer.disconnect();
-      window.removeEventListener('scroll', updateFromScrollPosition);
-    };
+    return () => scroller.removeEventListener('scroll', updateFromScrollPosition);
   }, [view, visibleQuickJumpItems]);
 
   const handleShare = async () => {
@@ -907,8 +770,9 @@ const PatentDetailRedesign: React.FC = () => {
     const target = document.getElementById(id);
     if (!target) return;
 
-    const top = target.getBoundingClientRect().top + window.scrollY - 100;
-    window.scrollTo({ top, behavior: 'smooth' });
+    const scroller = getPageScroller();
+    const top = target.getBoundingClientRect().top + scroller.scrollTop - QUICK_JUMP_OFFSET;
+    scroller.scrollTo({ top, behavior: 'smooth' });
     setActiveJumpId(id);
   };
 
@@ -982,6 +846,10 @@ const PatentDetailRedesign: React.FC = () => {
     patent.flags.governmentInterest ||
     patent.flags.sep ||
     hasItems(patent.fit);
+  const hasFamilySection = hasItems(patent.inpadocFamilyMembers);
+  const hasContinuitySection = hasItems(patent.cipConDiv);
+  const hasCoverageGroup =
+    hasClassificationSection || hasTechnologySection || hasGeographySection || hasGovernmentSection || hasExaminationSection;
   const remainingLifeLabel = formatRemainingLife(patent.estimatedExpirationDate);
 
   return (
@@ -1021,316 +889,335 @@ const PatentDetailRedesign: React.FC = () => {
                   )}
                 </div>
               </div>
+            </motion.div>
+
+            <PageGroup id="summary">
               <div className="grid gap-4 sm:grid-cols-2">
                 <LockedSection title="What is this patent?" />
                 <LockedSection title="Why does it matter?" />
               </div>
-              <div className="lg:hidden">
-                <SidebarCard patent={patent} view={view} remainingLifeLabel={remainingLifeLabel} shareFeedback={shareFeedback} onShare={() => void handleShare()} />
-              </div>
-            </motion.div>
 
-            {hasAbstractSection && (
-              <RevealBlock delay={0.2}>
-                <div className="space-y-5">
-                  <SectionIntro eyebrow="Abstract" title="Core invention summary" description="Written for fast executive review first and technical review second." />
-                  <motion.div whileHover={{ y: -2, boxShadow: '0 10px 28px rgba(15,23,42,0.06)' }} className={cn('p-6 sm:p-8', INTERACTIVE)}>
-                    <div className="flex items-start justify-between gap-4">
-                      <div>
-                        <h2 className="text-xl font-semibold tracking-tight text-slate-900">Abstract</h2>
-                        <p className="mt-2 text-sm leading-6 text-slate-400">Editorial excerpt from the underlying patent record.</p>
-                      </div>
-                      <button type="button" onClick={() => setShowFullAbstract((value) => !value)} className={cn('inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-600 transition hover:border-teal-200 hover:text-teal-700', FOCUS)}>
-                        {showFullAbstract ? 'Show less' : 'Read full abstract'}
-                        <motion.span animate={{ rotate: showFullAbstract ? 180 : 0 }} transition={{ duration: 0.25 }}>
-                          <ChevronDown size={16} />
-                        </motion.span>
-                      </button>
-                    </div>
-                    <div className="mt-6 space-y-4 text-base leading-7 text-slate-600">
-                      <p>{view.abstractPreview}</p>
-                      <AnimatePresence initial={false}>
-                        {showFullAbstract && view.abstractRest && (
-                          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.3, ease: EASE }} className="overflow-hidden">
-                            <p className="pt-1">{view.abstractRest}</p>
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
-                    </div>
-                  </motion.div>
-                </div>
-              </RevealBlock>
-            )}
-
-            <motion.section id="timeline" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.55, delay: 0.22, ease: EASE }} className="scroll-mt-28 space-y-5">
-              <SectionIntro eyebrow="Patent lifecycle" title={view.timeline.title} description={view.timeline.description} />
-              <PatentTimeline timeline={view.timeline} activeStep={activeStep} activeStepId={activeStepId} mobileStepId={mobileStepId} onDesktopHover={setActiveStepId} onMobileToggle={setMobileStepId} />
-            </motion.section>
-
-            {hasClaimsSection && (
-              <RevealBlock id="claims" delay={0.24}>
-                <div className="space-y-5">
-                  <SectionIntro eyebrow="Claims & scope" title="Claim architecture" description="A minimal snapshot of breadth, fallback protection, and overall scope." />
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    {view.claims.map((claim) => (
-                      <motion.div key={claim.label} whileHover={{ y: -2, boxShadow: '0 10px 28px rgba(15,23,42,0.06)' }} className={cn('flex items-center gap-4 px-5 py-4', INTERACTIVE)}>
-                        <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-50 text-teal-600">
-                          <claim.icon size={20} />
-                        </div>
+              {hasAbstractSection && (
+                <RevealBlock delay={0.2}>
+                  <div className="space-y-5">
+                    <SectionIntro eyebrow="Abstract" title="Core invention summary" description="Written for fast executive review first and technical review second." />
+                    <motion.div whileHover={{ y: -2, boxShadow: '0 10px 28px rgba(15,23,42,0.06)' }} className={cn('p-6 sm:p-8', INTERACTIVE)}>
+                      <div className="flex items-start justify-between gap-4">
                         <div>
-                          <p className="text-2xl font-semibold tabular-nums text-slate-900">{claim.value}</p>
-                          <p className="text-sm font-medium text-slate-500">{claim.label}</p>
-                          <p className="text-xs text-slate-400">{claim.hint}</p>
+                          <h2 className="text-xl font-semibold tracking-tight text-slate-900">Abstract</h2>
+                          <p className="mt-2 text-sm leading-6 text-slate-400">Editorial excerpt from the underlying patent record.</p>
                         </div>
-                      </motion.div>
-                    ))}
-                  </div>
-                </div>
-              </RevealBlock>
-            )}
-
-            {hasClassificationSection && (
-              <RevealBlock id="classification" delay={0.26}>
-                <div className="space-y-5">
-                  <SectionIntro eyebrow="Technology classification" title="IPC and CPC coding" description="Classification tags that situate the patent in search, diligence, and comparables." />
-                  <div className={cn('p-6 sm:p-8 bg-slate-50/60', CARD)}>
-                    {hasText(patent.primaryCpc) && (
-                      <div className={view.classifications.length > 0 ? 'mb-5' : ''}>
-                        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-400">
-                          Primary CPC
-                        </p>
-                        <p className="mt-2 inline-flex rounded-full border border-teal-200 bg-white px-4 py-2 font-mono text-sm font-semibold text-teal-700 shadow-[0_2px_12px_rgba(15,23,42,0.03)]">
-                          {patent.primaryCpc}
-                        </p>
-                      </div>
-                    )}
-                    {view.classifications.length > 0 && (
-                      <div className="flex flex-wrap gap-3">
-                        {view.classifications.map((tag) => (
-                          <motion.span key={tag} whileHover={{ y: -2 }} className="inline-flex items-center rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-teal-700 shadow-[0_2px_12px_rgba(15,23,42,0.03)]">
-                            {tag}
+                        <button type="button" onClick={() => setShowFullAbstract((value) => !value)} className={cn('inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-600 transition hover:border-teal-200 hover:text-teal-700', FOCUS)}>
+                          {showFullAbstract ? 'Show less' : 'Read full abstract'}
+                          <motion.span animate={{ rotate: showFullAbstract ? 180 : 0 }} transition={{ duration: 0.25 }}>
+                            <ChevronDown size={16} />
                           </motion.span>
-                        ))}
+                        </button>
                       </div>
-                    )}
+                      <div className="mt-6 space-y-4 text-base leading-7 text-slate-600">
+                        <p>{view.abstractPreview}</p>
+                        <AnimatePresence initial={false}>
+                          {showFullAbstract && view.abstractRest && (
+                            <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.3, ease: EASE }} className="overflow-hidden">
+                              <p className="pt-1">{view.abstractRest}</p>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+                      </div>
+                    </motion.div>
                   </div>
-                </div>
-              </RevealBlock>
-            )}
+                </RevealBlock>
+              )}
+            </PageGroup>
 
-            {hasStrengthSection && (
-              <RevealBlock id="strength" delay={0.28}>
-                <div className="space-y-5">
-                  <SectionIntro eyebrow="Intellectual property strength" title="Strength assessment" description="A concise read on commercial quality, family breadth, and prosecution posture." />
-                  <motion.div whileHover={{ y: -2, boxShadow: '0 10px 28px rgba(15,23,42,0.06)' }} className={cn('p-6 sm:p-8', INTERACTIVE)}>
-                    <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-                      <div>
-                        <p className="text-sm font-medium uppercase tracking-[0.16em] text-teal-700">Dataset quality score</p>
-                        <h2 className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">Valuation component summary</h2>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-4xl font-semibold tabular-nums tracking-tight text-slate-900">
-                          {view.strength !== null ? view.strength : 'N/A'}
-                        </p>
-                        <p className="text-sm text-slate-400">
-                          {view.strength !== null ? 'out of 100' : 'not scored'}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="mt-6 h-3 overflow-hidden rounded-full bg-slate-100">
-                      <motion.div initial={{ width: 0 }} whileInView={{ width: `${view.strength || 0}%` }} viewport={{ once: true, amount: 0.8 }} transition={{ duration: 0.8, delay: 0.1, ease: EASE }} className="h-full rounded-full bg-gradient-to-r from-teal-400 to-teal-600" />
-                    </div>
-                    {view.strengthNote && (
-                      <p className="mt-5 text-base leading-7 text-slate-600">{view.strengthNote}</p>
-                    )}
-                    {isKnownNumber(patent.totalPatentScore) && (
-                      <p className="mt-4 text-sm leading-6 text-slate-500">
-                        Imported total patent score:{' '}
-                        <span className="font-semibold tabular-nums text-slate-900">
-                          {formatPatentScore(patent.totalPatentScore)}
-                        </span>
-                      </p>
-                    )}
-                    {view.strengthHighlights.length > 0 && (
-                      <div className="mt-5 flex flex-wrap gap-2">
-                        {view.strengthHighlights.map((item) => (
-                          <span key={item} className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm font-medium text-slate-600">{item}</span>
-                        ))}
-                      </div>
-                    )}
-                  </motion.div>
-                </div>
-              </RevealBlock>
-            )}
+            <div className="lg:hidden">
+              <SidebarCard patent={patent} view={view} remainingLifeLabel={remainingLifeLabel} shareFeedback={shareFeedback} onShare={() => void handleShare()} />
+            </div>
 
-            {hasCitationSection && (
-              <RevealBlock id="citations" delay={0.3}>
-                <CitationIntelligenceSection patent={patent} />
-              </RevealBlock>
-            )}
-
-            {hasProsecutionSection && (
-              <RevealBlock id="prosecution" delay={0.3}>
-                <div className="space-y-5">
-                  <SectionIntro eyebrow="Prosecution history" title="Readable file history" description="An editorial pass over the major prosecution events surfaced from the file history." />
-                  <div className={cn('overflow-hidden', CARD)}>
-                    <div className="space-y-px bg-slate-100">
-                      {view.history.map((item, index) => (
-                        <motion.div key={item.id} initial={{ opacity: 0, y: 18 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.35 }} transition={{ duration: 0.45, delay: index * 0.08, ease: EASE }} className={cn('grid gap-4 px-6 py-5 sm:grid-cols-[160px_minmax(0,1fr)_120px] sm:px-8', index % 2 === 0 ? 'bg-white' : 'bg-slate-50')}>
-                          <div className="text-sm font-medium text-slate-500">{item.date}</div>
+            {(hasStrengthSection || hasValuationBreakdownSection) && (
+              <PageGroup id="quality" title="Quality and valuation">
+                {hasStrengthSection && (
+                  <RevealBlock id="strength" delay={0.28}>
+                    <div className="space-y-5">
+                      <SectionIntro eyebrow="Intellectual property strength" title="Strength assessment" description="A concise read on commercial quality, family breadth, and prosecution posture." />
+                      <motion.div whileHover={{ y: -2, boxShadow: '0 10px 28px rgba(15,23,42,0.06)' }} className={cn('p-6 sm:p-8', INTERACTIVE)}>
+                        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                           <div>
-                            <p className="text-base font-semibold text-slate-900">{item.title}</p>
-                            <p className="mt-1 text-sm leading-6 text-slate-600">{item.detail}</p>
+                            <p className="text-sm font-medium uppercase tracking-[0.16em] text-teal-700">Dataset quality score</p>
+                            <h2 className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">Valuation component summary</h2>
                           </div>
-                          <div className="sm:text-right">
-                            <span className={cn('inline-flex rounded-full border px-3 py-1 text-xs font-medium', item.tone === 'done' ? 'border-teal-200 bg-teal-50 text-teal-700' : item.tone === 'active' ? 'border-sky-200 bg-sky-50 text-sky-700' : 'border-slate-200 bg-white text-slate-600')}>
-                              {item.tone === 'done' ? 'Completed' : item.tone === 'active' ? 'Open' : 'Historical'}
+                          <div className="text-right">
+                            <p className="text-4xl font-semibold tabular-nums tracking-tight text-slate-900">
+                              {view.strength !== null ? view.strength : 'N/A'}
+                            </p>
+                            <p className="text-sm text-slate-400">
+                              {view.strength !== null ? 'out of 100' : 'not scored'}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="mt-6 h-3 overflow-hidden rounded-full bg-slate-100">
+                          <motion.div initial={{ width: 0 }} whileInView={{ width: `${view.strength || 0}%` }} viewport={{ once: true, amount: 0.8 }} transition={{ duration: 0.8, delay: 0.1, ease: EASE }} className="h-full rounded-full bg-gradient-to-r from-teal-400 to-teal-600" />
+                        </div>
+                        {view.strengthNote && (
+                          <p className="mt-5 text-base leading-7 text-slate-600">{view.strengthNote}</p>
+                        )}
+                        {isKnownNumber(patent.totalPatentScore) && (
+                          <p className="mt-4 text-sm leading-6 text-slate-500">
+                            Imported total patent score:{' '}
+                            <span className="font-semibold tabular-nums text-slate-900">
+                              {formatPatentScore(patent.totalPatentScore)}
                             </span>
+                          </p>
+                        )}
+                        {view.strengthHighlights.length > 0 && (
+                          <div className="mt-5 flex flex-wrap gap-2">
+                            {view.strengthHighlights.map((item) => (
+                              <span key={item} className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm font-medium text-slate-600">{item}</span>
+                            ))}
+                          </div>
+                        )}
+                      </motion.div>
+                    </div>
+                  </RevealBlock>
+                )}
+
+                {hasValuationBreakdownSection && (
+                  <RevealBlock id="valuation-breakdown" delay={0.42}>
+                    <ValuationBreakdownSection patent={patent} valuation={view.valuation} />
+                  </RevealBlock>
+                )}
+              </PageGroup>
+            )}
+
+            <PageGroup id="invention" title="Invention and claims">
+              <LockedSection title="Problem, solution and mechanism" headingLevel={3} />
+
+              {hasClaimsSection && (
+                <RevealBlock id="claims" delay={0.24}>
+                  <div className="space-y-5">
+                    <SectionIntro eyebrow="Claims & scope" title="Claim architecture" description="A minimal snapshot of breadth, fallback protection, and overall scope." />
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      {view.claims.map((claim) => (
+                        <motion.div key={claim.label} whileHover={{ y: -2, boxShadow: '0 10px 28px rgba(15,23,42,0.06)' }} className={cn('flex items-center gap-4 px-5 py-4', INTERACTIVE)}>
+                          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-50 text-teal-600">
+                            <claim.icon size={20} />
+                          </div>
+                          <div>
+                            <p className="text-2xl font-semibold tabular-nums text-slate-900">{claim.value}</p>
+                            <p className="text-sm font-medium text-slate-500">{claim.label}</p>
+                            <p className="text-xs text-slate-400">{claim.hint}</p>
                           </div>
                         </motion.div>
                       ))}
                     </div>
                   </div>
-                </div>
-              </RevealBlock>
+                </RevealBlock>
+              )}
+            </PageGroup>
+
+            <PageGroup id="evidence">
+              <LockedSection title="Technical evidence" />
+            </PageGroup>
+
+            <PageGroup id="comparison" title="Comparison and related patents">
+              <LockedSection title="How it compares with similar patents" headingLevel={3} />
+
+              {hasCitationSection && (
+                <RevealBlock id="citations" delay={0.3}>
+                  <CitationIntelligenceSection patent={patent} />
+                </RevealBlock>
+              )}
+
+              {related.length > 0 && (
+                <RevealBlock id="related" delay={0.5}>
+                  <div className="space-y-6">
+                    <SectionIntro eyebrow="Related patents" title="Continue browsing" description="Comparable filings and adjacent inventions that keep the user in a discovery flow." />
+                    <div className="-mx-4 flex snap-x gap-4 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:px-6 md:mx-0 md:grid md:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3 md:overflow-visible md:px-0">
+                      {related.map((item) => {
+                        const itemStatus = statusOf(item);
+                        const summary = relatedSummary(item);
+                        return (
+                          <Link key={item.id} to={`/patent/${item.id}`} className={cn('min-w-[280px] snap-start md:min-w-0', FOCUS)}>
+                            <motion.article whileHover={{ y: -2, boxShadow: '0 10px 28px rgba(15,23,42,0.06)' }} className={cn('flex h-full flex-col p-6', INTERACTIVE)}>
+                              <div className="flex items-center justify-between gap-3">
+                                {hasText(item.domain) && (
+                                  <span className="text-xs font-medium uppercase tracking-[0.16em] text-slate-400">{item.domain}</span>
+                                )}
+                                <span className={cn('inline-flex rounded-full border px-2.5 py-1 text-xs font-medium', statusClasses(itemStatus.tone))}>{itemStatus.label}</span>
+                              </div>
+                              <h3 className="mt-4 text-lg font-semibold leading-7 tracking-tight text-slate-900">{item.title}</h3>
+                              {hasText(summary) && (
+                                <p className="mt-3 text-sm leading-6 text-slate-600">{summary}</p>
+                              )}
+                              <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4 text-sm text-slate-500">
+                                <span>{item.publicationNumber}</span>
+                                <span className="inline-flex items-center gap-1 font-medium text-teal-700">View patent<ArrowUpRight size={16} /></span>
+                              </div>
+                            </motion.article>
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </RevealBlock>
+              )}
+            </PageGroup>
+
+            <PageGroup id="legal" title="Legal status and ownership">
+              <motion.section id="timeline" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.55, delay: 0.22, ease: EASE }} className="scroll-mt-28 space-y-5">
+                <SectionIntro eyebrow="Patent lifecycle" title={view.timeline.title} description={view.timeline.description} />
+                <PatentTimeline timeline={view.timeline} activeStep={activeStep} activeStepId={activeStepId} mobileStepId={mobileStepId} onDesktopHover={setActiveStepId} onMobileToggle={setMobileStepId} />
+              </motion.section>
+
+              <LockedSection title="Why is this company relevant?" headingLevel={3} />
+
+              {hasOwnershipSection && (
+                <RevealBlock id="ownership" delay={0.32}>
+                  <OwnershipSection
+                    currentAssignees={patent.currentAssignees}
+                    originalAssignees={patent.originalAssignees}
+                    inventors={patent.inventors}
+                    applicants={patent.applicants}
+                  />
+                </RevealBlock>
+              )}
+
+              {hasFeeSection && (
+                <RevealBlock id="fees" delay={0.34}>
+                  <FeeStatusSection patent={patent} />
+                </RevealBlock>
+              )}
+
+              {hasProsecutionSection && (
+                <RevealBlock id="prosecution" delay={0.3}>
+                  <div className="space-y-5">
+                    <SectionIntro eyebrow="Prosecution history" title="Readable file history" description="An editorial pass over the major prosecution events surfaced from the file history." />
+                    <div className={cn('overflow-hidden', CARD)}>
+                      <div className="space-y-px bg-slate-100">
+                        {view.history.map((item, index) => (
+                          <motion.div key={item.id} initial={{ opacity: 0, y: 18 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.35 }} transition={{ duration: 0.45, delay: index * 0.08, ease: EASE }} className={cn('grid gap-4 px-6 py-5 sm:grid-cols-[160px_minmax(0,1fr)_120px] sm:px-8', index % 2 === 0 ? 'bg-white' : 'bg-slate-50')}>
+                            <div className="text-sm font-medium text-slate-500">{item.date}</div>
+                            <div>
+                              <p className="text-base font-semibold text-slate-900">{item.title}</p>
+                              <p className="mt-1 text-sm leading-6 text-slate-600">{item.detail}</p>
+                            </div>
+                            <div className="sm:text-right">
+                              <span className={cn('inline-flex rounded-full border px-3 py-1 text-xs font-medium', item.tone === 'done' ? 'border-teal-200 bg-teal-50 text-teal-700' : item.tone === 'active' ? 'border-sky-200 bg-sky-50 text-sky-700' : 'border-slate-200 bg-white text-slate-600')}>
+                                {item.tone === 'done' ? 'Completed' : item.tone === 'active' ? 'Open' : 'Historical'}
+                              </span>
+                            </div>
+                          </motion.div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </RevealBlock>
+              )}
+
+              {hasFamilySection && (
+                <RevealBlock id="family" delay={0.1}>
+                  <GlobalPatentFamilySection patent={patent} />
+                </RevealBlock>
+              )}
+
+              {hasContinuitySection && (
+                <RevealBlock id="continuity" delay={0.1}>
+                  <ContinuitySection patent={patent} />
+                </RevealBlock>
+              )}
+
+              {hasRiskSection && (
+                <RevealBlock id="risk" delay={0.36}>
+                  <RiskAssessmentSection patent={patent} />
+                </RevealBlock>
+              )}
+            </PageGroup>
+
+            <PageGroup id="commercial" title="Market and licensing">
+              <LockedSection title="Commercial applications and licensing signals" headingLevel={3} />
+
+              {hasMarketSection && (
+                <RevealBlock id="market" delay={0.38}>
+                  <MarketPanel patent={patent} showRegions={false} />
+                </RevealBlock>
+              )}
+
+              {hasLicensingSection && (
+                <RevealBlock id="licensing" delay={0.39}>
+                  <LicensingPanel patent={patent} />
+                </RevealBlock>
+              )}
+            </PageGroup>
+
+            {hasCoverageGroup && (
+              <PageGroup id="coverage" title="Classification and geography">
+                {hasClassificationSection && (
+                  <RevealBlock id="classification" delay={0.26}>
+                    <div className="space-y-5">
+                      <SectionIntro eyebrow="Technology classification" title="IPC and CPC coding" description="Classification tags that situate the patent in search, diligence, and comparables." />
+                      <div className={cn('p-6 sm:p-8 bg-slate-50/60', CARD)}>
+                        {hasText(patent.primaryCpc) && (
+                          <div className={view.classifications.length > 0 ? 'mb-5' : ''}>
+                            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-400">
+                              Primary CPC
+                            </p>
+                            <p className="mt-2 inline-flex rounded-full border border-teal-200 bg-white px-4 py-2 font-mono text-sm font-semibold text-teal-700 shadow-[0_2px_12px_rgba(15,23,42,0.03)]">
+                              {patent.primaryCpc}
+                            </p>
+                          </div>
+                        )}
+                        {view.classifications.length > 0 && (
+                          <div className="flex flex-wrap gap-3">
+                            {view.classifications.map((tag) => (
+                              <motion.span key={tag} whileHover={{ y: -2 }} className="inline-flex items-center rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-teal-700 shadow-[0_2px_12px_rgba(15,23,42,0.03)]">
+                                {tag}
+                              </motion.span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </RevealBlock>
+                )}
+
+                {hasTechnologySection && (
+                  <RevealBlock id="technology" delay={0.38}>
+                    <TechnologyProfileSection patent={patent} />
+                  </RevealBlock>
+                )}
+
+                {hasGeographySection && (
+                  <RevealBlock id="geography" delay={0.4}>
+                    <GeographicalDistributionSection patent={patent} />
+                  </RevealBlock>
+                )}
+
+                {hasGovernmentSection && (
+                  <RevealBlock id="government" delay={0.48}>
+                    <GovernmentStandardsSection patent={patent} />
+                  </RevealBlock>
+                )}
+
+                {hasExaminationSection && (
+                  <RevealBlock id="examination" delay={0.44}>
+                    <ExaminationDetailsSection patent={patent} />
+                  </RevealBlock>
+                )}
+              </PageGroup>
             )}
 
-            {hasOwnershipSection && (
-              <RevealBlock id="ownership" delay={0.32}>
-                <OwnershipSection
-                  currentAssignees={patent.currentAssignees}
-                  originalAssignees={patent.originalAssignees}
-                  inventors={patent.inventors}
-                  applicants={patent.applicants}
-                />
-              </RevealBlock>
-            )}
-
-            {hasFeeSection && (
-              <RevealBlock id="fees" delay={0.34}>
-                <FeeStatusSection patent={patent} />
-              </RevealBlock>
-            )}
-
-            {hasRiskSection && (
-              <RevealBlock id="risk" delay={0.36}>
-                <RiskAssessmentSection patent={patent} />
-              </RevealBlock>
-            )}
-
-            {hasMarketSection && (
-              <RevealBlock id="market" delay={0.38}>
-                <MarketPanel patent={patent} showRegions={false} />
-              </RevealBlock>
-            )}
-
-            {hasLicensingSection && (
-              <RevealBlock id="licensing" delay={0.39}>
-                <LicensingPanel patent={patent} />
-              </RevealBlock>
-            )}
-
-            {hasTechnologySection && (
-              <RevealBlock id="technology" delay={0.38}>
-                <TechnologyProfileSection patent={patent} />
-              </RevealBlock>
-            )}
-
-            {hasGeographySection && (
-              <RevealBlock id="geography" delay={0.4}>
-                <GeographicalDistributionSection patent={patent} />
-              </RevealBlock>
-            )}
-
-            {hasValuationBreakdownSection && (
-              <RevealBlock id="valuation-breakdown" delay={0.42}>
-                <ValuationBreakdownSection patent={patent} valuation={view.valuation} />
-              </RevealBlock>
-            )}
-
-            {hasExaminationSection && (
-              <RevealBlock id="examination" delay={0.44}>
-                <ExaminationDetailsSection patent={patent} />
-              </RevealBlock>
-            )}
-
-            {/* Continuity block removed per request */}
-            {false && (
-              <RevealBlock id="continuity" delay={0.46}>
-                <ContinuitySection patent={patent} />
-              </RevealBlock>
-            )}
-
-            {hasGovernmentSection && (
-              <RevealBlock id="government" delay={0.48}>
-                <GovernmentStandardsSection patent={patent} />
-              </RevealBlock>
-            )}
-
-            <RevealBlock id="analysis" delay={0.1}>
-              <div className="space-y-5">
-                <SectionIntro eyebrow="Analysis" title="Patent analysis" description="These sections are coming soon." />
-                <div className="grid gap-4 sm:grid-cols-2">
-                  {ANALYSIS_SECTIONS.map((title, index) => (
-                    <LockedSection
-                      key={title}
-                      title={title}
-                      headingLevel={3}
-                      className={index === ANALYSIS_SECTIONS.length - 1 ? 'sm:col-span-2' : undefined}
-                    />
-                  ))}
-                </div>
-              </div>
-            </RevealBlock>
-
-            {/* Global Patent Family is intentionally hidden for now and can be restored later.
-            <RevealBlock delay={0.46}>
-              <GlobalPatentFamilySection patent={patent} />
-            </RevealBlock>
-            */}
+            <PageGroup id="sources">
+              <SourcesSection patent={patent} />
+            </PageGroup>
           </div>
 
           <aside className="mt-10 hidden lg:block lg:mt-0">
             <div className="space-y-10 lg:pr-2">
               <SidebarCard patent={patent} view={view} remainingLifeLabel={remainingLifeLabel} shareFeedback={shareFeedback} onShare={() => void handleShare()} />
-              <QuickJumpNavigation activeId={activeJumpId} availableIds={availableJumpIds} items={visibleQuickJumpItems} onJump={handleQuickJump} />
+              <QuickJumpNavigation activeId={activeJumpId} availableIds={availableJumpIds} items={visibleQuickJumpItems.filter((item) => availableJumpIds.includes(item.id))} onJump={handleQuickJump} />
             </div>
           </aside>
         </div>
-
-        {related.length > 0 && (
-          <RevealBlock id="related" delay={0.5} className="mt-14 scroll-mt-28 border-t border-slate-100 pt-10">
-            <div className="space-y-6">
-              <SectionIntro eyebrow="Related patents" title="Continue browsing" description="Comparable filings and adjacent inventions that keep the user in a discovery flow." />
-              <div className="-mx-4 flex snap-x gap-4 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:px-6 md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0">
-                {related.map((item) => {
-                  const itemStatus = statusOf(item);
-                  const summary = relatedSummary(item);
-                  return (
-                    <Link key={item.id} to={`/patent/${item.id}`} className={cn('min-w-[280px] snap-start md:min-w-0', FOCUS)}>
-                      <motion.article whileHover={{ y: -2, boxShadow: '0 10px 28px rgba(15,23,42,0.06)' }} className={cn('flex h-full flex-col p-6', INTERACTIVE)}>
-                        <div className="flex items-center justify-between gap-3">
-                          {hasText(item.domain) && (
-                            <span className="text-xs font-medium uppercase tracking-[0.16em] text-slate-400">{item.domain}</span>
-                          )}
-                          <span className={cn('inline-flex rounded-full border px-2.5 py-1 text-xs font-medium', statusClasses(itemStatus.tone))}>{itemStatus.label}</span>
-                        </div>
-                        <h3 className="mt-4 text-lg font-semibold leading-7 tracking-tight text-slate-900">{item.title}</h3>
-                        {hasText(summary) && (
-                          <p className="mt-3 text-sm leading-6 text-slate-600">{summary}</p>
-                        )}
-                        <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4 text-sm text-slate-500">
-                          <span>{item.publicationNumber}</span>
-                          <span className="inline-flex items-center gap-1 font-medium text-teal-700">View patent<ArrowUpRight size={16} /></span>
-                        </div>
-                      </motion.article>
-                    </Link>
-                  );
-                })}
-              </div>
-            </div>
-          </RevealBlock>
-        )}
 
         <div className="mt-8 border-t border-slate-100 pt-5 text-sm text-slate-400">
           PatIndex editorial view combines structured patent metadata with a calmer, reader-first detail experience for quick diligence.
@@ -1344,6 +1231,13 @@ const RevealBlock = ({ children, delay = 0, className, id }: { children: React.R
   <motion.section id={id} initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.2 }} transition={{ duration: 0.55, delay, ease: EASE }} className={cn(id && 'scroll-mt-28', className)}>
     {children}
   </motion.section>
+);
+
+const PageGroup = ({ id, title, children }: { id: string; title?: string; children: React.ReactNode }) => (
+  <section id={id} className="scroll-mt-28 space-y-8">
+    {title && <h2 className="border-b border-[#e4e5e6] pb-3 text-lg font-semibold tracking-tight text-[#18428f]">{title}</h2>}
+    {children}
+  </section>
 );
 
 const SectionIntro = ({ eyebrow, title, description }: { eyebrow: string; title: string; description: string }) => (
@@ -1791,17 +1685,21 @@ const SidebarCard = ({ patent, view, remainingLifeLabel, shareFeedback, onShare 
     <div className={cn('p-6 sm:p-7', CARD)}>
       <div className="space-y-6">
         {(hasValuation || hasStrength) && (
-          <div className="rounded-[28px] border border-amber-100 bg-amber-50/80 p-6 shadow-[0_16px_36px_rgba(245,158,11,0.12)]">
-            {hasValuation && (
+          <div className="rounded-xl border border-[#e4e5e6] bg-[#f7f7f8] p-6">
+            {hasStrength && (
               <>
-                <p className="text-xs font-medium uppercase tracking-[0.16em] text-amber-600">Indicative valuation</p>
-                <p className="mt-3 text-[3rem] font-semibold leading-none tracking-tight text-amber-500 tabular-nums">{formatCompactCurrency(view.valuation)}</p>
+                <p className="text-sm font-semibold text-[#18428f]">Quality score</p>
+                <p className="mt-2 flex items-baseline gap-2 text-[#18428f]">
+                  <span className="text-[3.5rem] font-semibold leading-none tracking-tight tabular-nums">{view.strength}</span>
+                  <span className="text-base font-medium text-slate-500">out of 100</span>
+                </p>
+                <div className="mt-4 h-2 rounded-full bg-[#e4e5e6]"><div className="h-full rounded-full bg-[#00bdcd]" style={{ width: `${view.strength || 0}%` }} /></div>
               </>
             )}
-            {hasStrength && (
-              <div className={cn('rounded-2xl border border-white/80 bg-white/80 px-4 py-3', hasValuation ? 'mt-5' : '')}>
-                <div className="flex items-center justify-between gap-3 text-sm"><span className="font-medium text-slate-500">Quality score</span><span className="font-semibold tabular-nums text-slate-900">{`${view.strength}/100`}</span></div>
-                <div className="mt-3 h-2 rounded-full bg-slate-100"><div className="h-full rounded-full bg-teal-500" style={{ width: `${view.strength || 0}%` }} /></div>
+            {hasValuation && (
+              <div className={cn('flex items-baseline justify-between gap-3', hasStrength && 'mt-5 border-t border-[#e4e5e6] pt-4')}>
+                <p className="text-sm font-medium text-slate-500">Indicative valuation</p>
+                <p className="text-lg font-semibold tabular-nums text-slate-900">{formatCompactCurrency(view.valuation)}</p>
               </div>
             )}
           </div>
