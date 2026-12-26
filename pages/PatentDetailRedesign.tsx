@@ -28,14 +28,11 @@ import TechnologyProfileSection from '../components/TechnologyProfileSection';
 import GeographicalDistributionSection from '../components/GeographicalDistributionSection';
 import ValuationBreakdownSection from '../components/ValuationBreakdownSection';
 import ExaminationDetailsSection from '../components/ExaminationDetailsSection';
-import ContinuitySection from '../components/ContinuitySection';
-import GlobalPatentFamilySection from '../components/GlobalPatentFamilySection';
 import GovernmentStandardsSection from '../components/GovernmentStandardsSection';
 import CitationIntelligenceSection from '../components/CitationIntelligenceSection';
 import { MarketPanel } from '../components/MarketPanel';
 import { LicensingPanel } from '../components/LicensingPanel';
 import LockedSection from '../components/LockedSection';
-import SourcesSection from '../components/SourcesSection';
 import QuickJumpNavigation, { type QuickJumpItem } from '../components/QuickJumpNavigation';
 
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -55,7 +52,6 @@ const QUICK_JUMP_ITEMS: QuickJumpItem[] = [
   { id: 'legal', label: 'Legal & ownership' },
   { id: 'commercial', label: 'Market & licensing' },
   { id: 'coverage', label: 'Classification & geography' },
-  { id: 'sources', label: 'Sources' },
 ];
 
 // Space left above a section for the sticky site header.
@@ -846,8 +842,6 @@ const PatentDetailRedesign: React.FC = () => {
     patent.flags.governmentInterest ||
     patent.flags.sep ||
     hasItems(patent.fit);
-  const hasFamilySection = hasItems(patent.inpadocFamilyMembers);
-  const hasContinuitySection = hasItems(patent.cipConDiv);
   const hasCoverageGroup =
     hasClassificationSection || hasTechnologySection || hasGeographySection || hasGovernmentSection || hasExaminationSection;
   const remainingLifeLabel = formatRemainingLife(patent.estimatedExpirationDate);
@@ -1114,18 +1108,6 @@ const PatentDetailRedesign: React.FC = () => {
                 </RevealBlock>
               )}
 
-              {hasFamilySection && (
-                <RevealBlock id="family" delay={0.1}>
-                  <GlobalPatentFamilySection patent={patent} />
-                </RevealBlock>
-              )}
-
-              {hasContinuitySection && (
-                <RevealBlock id="continuity" delay={0.1}>
-                  <ContinuitySection patent={patent} />
-                </RevealBlock>
-              )}
-
               {hasRiskSection && (
                 <RevealBlock id="risk" delay={0.36}>
                   <RiskAssessmentSection patent={patent} />
@@ -1205,10 +1187,6 @@ const PatentDetailRedesign: React.FC = () => {
                 )}
               </PageGroup>
             )}
-
-            <PageGroup id="sources">
-              <SourcesSection patent={patent} />
-            </PageGroup>
           </div>
 
           <aside className="mt-10 hidden lg:block lg:mt-0">
