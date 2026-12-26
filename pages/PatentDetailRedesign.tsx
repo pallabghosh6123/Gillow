@@ -34,6 +34,7 @@ import GovernmentStandardsSection from '../components/GovernmentStandardsSection
 import CitationIntelligenceSection from '../components/CitationIntelligenceSection';
 import { MarketPanel } from '../components/MarketPanel';
 import { LicensingPanel } from '../components/LicensingPanel';
+import LockedSection from '../components/LockedSection';
 import QuickJumpNavigation, { type QuickJumpItem } from '../components/QuickJumpNavigation';
 
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -62,7 +63,16 @@ const QUICK_JUMP_ITEMS: QuickJumpItem[] = [
   { id: 'examination', label: 'Examination' },
   { id: 'continuity', label: 'Continuity' },
   { id: 'government', label: 'Government' },
+  { id: 'analysis', label: 'Analysis' },
   { id: 'related', label: 'Related' },
+];
+
+const ANALYSIS_SECTIONS = [
+  'Why is this company relevant?',
+  'Problem, solution and mechanism',
+  'Technical evidence',
+  'How it compares with similar patents',
+  'Commercial applications and licensing signals',
 ];
 
 const COUNTRY_CODES: Record<string, string> = {
@@ -750,6 +760,7 @@ const PatentDetailRedesign: React.FC = () => {
       ...(hasValuationBreakdownSection ? ['valuation-breakdown'] : []),
       ...(hasExaminationSection ? ['examination'] : []),
       ...(hasGovernmentSection ? ['government'] : []),
+      'analysis',
       ...(hasRelatedSection ? ['related'] : []),
     ]);
 
@@ -1010,6 +1021,10 @@ const PatentDetailRedesign: React.FC = () => {
                   )}
                 </div>
               </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <LockedSection title="What is this patent?" />
+                <LockedSection title="Why does it matter?" />
+              </div>
               <div className="lg:hidden">
                 <SidebarCard patent={patent} view={view} remainingLifeLabel={remainingLifeLabel} shareFeedback={shareFeedback} onShare={() => void handleShare()} />
               </div>
@@ -1251,6 +1266,22 @@ const PatentDetailRedesign: React.FC = () => {
                 <GovernmentStandardsSection patent={patent} />
               </RevealBlock>
             )}
+
+            <RevealBlock id="analysis" delay={0.1}>
+              <div className="space-y-5">
+                <SectionIntro eyebrow="Analysis" title="Patent analysis" description="These sections are coming soon." />
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {ANALYSIS_SECTIONS.map((title, index) => (
+                    <LockedSection
+                      key={title}
+                      title={title}
+                      headingLevel={3}
+                      className={index === ANALYSIS_SECTIONS.length - 1 ? 'sm:col-span-2' : undefined}
+                    />
+                  ))}
+                </div>
+              </div>
+            </RevealBlock>
 
             {/* Global Patent Family is intentionally hidden for now and can be restored later.
             <RevealBlock delay={0.46}>
