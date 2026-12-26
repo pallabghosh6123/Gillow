@@ -145,6 +145,9 @@ const PatentCard: React.FC<PatentCardProps> = ({ patent, isFavorite, onToggleFav
               <div className="text-xl font-semibold leading-none text-slate-900">
                 {formatCompactCurrency(patent.valuationEstimate)}
               </div>
+              {isKnownNumber(patent.valuationEstimate) && (
+                <div className="text-[11px] font-medium leading-none text-slate-500">Indicative</div>
+              )}
               <div className="flex items-center gap-1 rounded-full border border-blue-100 bg-blue-50 px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.14em] text-blue-600">
                 {isKnownNumber(patent.qualityScore) ? `${patent.qualityScore}% Quality` : 'Not scored'}
               </div>

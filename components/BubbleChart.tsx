@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { select, scalePoint, scaleSqrt, scaleSequential, interpolateRgb, axisTop, axisLeft, max } from 'd3';
 import { Patent } from '../types';
+import { companiesForPatent } from '../data/domainDetails';
+import { formatShare } from '../utils/patentDisplay';
 
 interface BubbleChartProps {
   patents: Patent[];
@@ -15,7 +17,7 @@ interface BubbleDatum {
   category: string;
   assignee: string;
   count: number;
-  share: number;
+  share: string;
   patents: Patent[];
   subdomains: string[];
   href: string;
@@ -45,14 +47,14 @@ export const BubbleChart: React.FC<BubbleChartProps> = ({ patents, onSelectBubbl
     const subdomainCounts = new Map<string, number>();
 
     patents.forEach(p => {
-      const assignee = p.assignee.name || 'Unknown';
       const subdomain = p.subdomain || 'General';
-      
-      if (!groupedPatents[subdomain]) groupedPatents[subdomain] = {};
-      if (!groupedPatents[subdomain][assignee]) groupedPatents[subdomain][assignee] = [];
-      groupedPatents[subdomain][assignee].push(p);
 
-      assigneeCounts.set(assignee, (assigneeCounts.get(assignee) || 0) + 1);
+      if (!groupedPatents[subdomain]) groupedPatents[subdomain] = {};
+      companiesForPatent(p).forEach((assignee) => {
+        if (!groupedPatents[subdomain][assignee]) groupedPatents[subdomain][assignee] = [];
+        groupedPatents[subdomain][assignee].push(p);
+        assigneeCounts.set(assignee, (assigneeCounts.get(assignee) || 0) + 1);
+      });
       subdomainCounts.set(subdomain, (subdomainCounts.get(subdomain) || 0) + 1);
     });
 
@@ -80,7 +82,7 @@ export const BubbleChart: React.FC<BubbleChartProps> = ({ patents, onSelectBubbl
             category: subdomain,
             assignee,
             count: patentsForBubble.length,
-            share: Math.round((patentsForBubble.length / totalPatents) * 1000) / 10,
+            share: formatShare(patentsForBubble.length, totalPatents, 1),
             patents: patentsForBubble,
             subdomains: [subdomain],
             href,
@@ -122,7 +124,7 @@ export const BubbleChart: React.FC<BubbleChartProps> = ({ patents, onSelectBubbl
 
       const bounds = containerRef.current.getBoundingClientRect();
       const tooltipWidth = 380;
-      const tooltipHeight = 320;
+      const tooltipHeight = 345;
       const offset = 28;
 
       const target = event.currentTarget as SVGCircleElement | null;
@@ -148,7 +150,8 @@ export const BubbleChart: React.FC<BubbleChartProps> = ({ patents, onSelectBubbl
       if (y + tooltipHeight > bounds.height - 12) y = bounds.height - tooltipHeight - 12;
       if (y < 12) y = 12;
 
-      setTooltipPosition({ x, y });
+      // The chart area scrolls, so shift the pop-up into the part that is visible.
+      setTooltipPosition({ x: x + containerRef.current.scrollLeft, y: y + containerRef.current.scrollTop });
     };
 
     const updateChart = () => {
@@ -290,16 +293,6 @@ export const BubbleChart: React.FC<BubbleChartProps> = ({ patents, onSelectBubbl
         .attr("pointer-events", "none")
         .text((d: any) => d.count);
 
-      // Footer
-      const fullWidth = width + margin.left + margin.right;
-      svg.append("text")
-        .attr("x", fullWidth / 2)
-        .attr("y", height + margin.top + 50)
-        .attr("text-anchor", "middle")
-        .attr("font-size", "10px")
-        .attr("font-style", "italic")
-        .attr("fill", "#94a3b8")
-        .text(`Note: The patent count represents the number of unique patent families per assignee in each technology subdomain.`);
     };
 
     updateChart();
@@ -353,14 +346,10 @@ export const BubbleChart: React.FC<BubbleChartProps> = ({ patents, onSelectBubbl
               </div>
             </div>
 
-            <div className="mt-4 grid grid-cols-3 gap-2">
+            <div className="mt-4 grid grid-cols-2 gap-2">
               <div className="rounded-2xl bg-slate-50 px-3 py-2">
                 <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">Share</div>
-                <div className="mt-1 text-sm font-bold text-slate-900">{hoveredBubble.share}%</div>
-              </div>
-              <div className="rounded-2xl bg-slate-50 px-3 py-2">
-                <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">State</div>
-                <div className="mt-1 text-sm font-bold text-slate-900">Hover</div>
+                <div className="mt-1 text-sm font-bold text-slate-900">{hoveredBubble.share}</div>
               </div>
               <div className="rounded-2xl bg-slate-50 px-3 py-2">
                 <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">Scope</div>
@@ -368,36 +357,8 @@ export const BubbleChart: React.FC<BubbleChartProps> = ({ patents, onSelectBubbl
               </div>
             </div>
 
-            <div className="mt-4 flex items-center gap-2 rounded-2xl bg-slate-50 p-1">
-              <button
-                type="button"
-                className={`flex-1 rounded-xl px-3 py-2 text-sm font-semibold transition ${
-                  'bg-white text-slate-900 shadow-sm'
-                }`}
-                onClick={() => undefined}
-              >
-                Insights
-              </button>
-            </div>
-
-            <div className="mt-3 flex items-center justify-between gap-3">
-              <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">
-                Hover preview
-              </div>
-            </div>
-
             <div className="mt-4 space-y-3">
-              <div className="rounded-2xl border border-slate-100 bg-slate-50 px-4 py-3">
-                <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
-                  Insight
-                </div>
-                <p className="mt-2 text-sm leading-6 text-slate-700">
-                  This bubble shows where {hoveredBubble.assignee} is strongest inside {hoveredBubble.category}. It is a
-                  quick signal for concentration and competitive presence.
-                </p>
-              </div>
-
-              <div className="grid gap-2 sm:grid-cols-2">
+              <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-left transition hover:border-[#00bdcd] hover:bg-[#f5fdfe]"
@@ -439,6 +400,10 @@ export const BubbleChart: React.FC<BubbleChartProps> = ({ patents, onSelectBubbl
           </div>
         )}
       </div>
+
+      <p className="flex-shrink-0 border-t border-slate-100 px-4 py-3 text-xs leading-5 text-slate-500 sm:px-8">
+        Numbers are patents, not patent families. A joint patent counts once for each owner. Individual inventors are not shown.
+      </p>
     </div>
   );
 };

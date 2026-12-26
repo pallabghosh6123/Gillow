@@ -28,6 +28,9 @@ const patentYear = (patent: Patent): number | null => {
   return Number.isNaN(year) ? null : year;
 };
 
+// Placeholder owner name in the data. It is not a company, so it is left out of company lists, counts and charts.
+const INDIVIDUAL_INVENTORS = 'Individual Inventors';
+
 const patentAssignees = (patent: Patent) => {
   const assignees =
     patent.currentAssignees.length > 0
@@ -38,6 +41,10 @@ const patentAssignees = (patent: Patent) => {
 
   return assignees.map((item) => item.trim()).filter(hasText);
 };
+
+/** Every company that owns the patent. A joint patent returns more than one. */
+export const companiesForPatent = (patent: Patent) =>
+  Array.from(new Set(patentAssignees(patent))).filter((name) => name !== INDIVIDUAL_INVENTORS);
 
 const computeGrowth = (patents: Patent[]) => {
   const years = patents
@@ -73,7 +80,7 @@ const buildTechnologies = (patents: Patent[]): DomainTechnologyArea[] => {
     .map(([name, items]) => {
       const assigneeCounts = new Map<string, number>();
       items.forEach((patent) => {
-        patentAssignees(patent).forEach((assignee) => {
+        companiesForPatent(patent).forEach((assignee) => {
           assigneeCounts.set(assignee, (assigneeCounts.get(assignee) || 0) + 1);
         });
       });
@@ -94,7 +101,7 @@ const buildCompanies = (patents: Patent[]): DomainCompany[] => {
   const grouped = new Map<string, Patent[]>();
 
   patents.forEach((patent) => {
-    patentAssignees(patent).forEach((assignee) => {
+    companiesForPatent(patent).forEach((assignee) => {
       const current = grouped.get(assignee) || [];
       current.push(patent);
       grouped.set(assignee, current);
@@ -175,22 +182,28 @@ const buildDomainDetail = (name: string, patents: Patent[]): DomainDetail => {
         helper: 'Records in this domain',
       },
       {
+        key: 'companies',
+        label: 'Companies',
+        value: companies.length.toLocaleString(),
+        helper: 'Unique assignees, excluding individual inventors',
+      },
+      {
         key: 'technologies',
-        label: 'Solution Areas',
+        label: 'Technology areas',
         value: technologies.length.toLocaleString(),
         helper: 'Distinct subdomains',
       },
       {
-        key: 'companies',
-        label: 'Key Players',
-        value: companies.length.toLocaleString(),
-        helper: 'Unique assignees',
+        key: 'filingYears',
+        label: 'Filing years',
+        value: yearRange,
+        helper: 'First to latest filing year',
       },
       {
         key: 'citations',
-        label: 'Forward Citations',
+        label: 'Forward citations',
         value: totalForwardCitations.toLocaleString(),
-        helper: yearRange,
+        helper: 'Total across these patents',
       },
     ],
     technologies,
@@ -217,6 +230,18 @@ export const getDomainDetails = (): DomainDetail[] => {
 
 export const getDomainDetailBySlug = (slug: string): DomainDetail | undefined =>
   getDomainDetails().find((domain) => domain.slug === slugifyDomainName(slug));
+
+/** Highest quality score first; ties go to more forward citations, then patent number. */
+export const getTopPatents = (domain: DomainDetail, limit = 5): Patent[] =>
+  domain.patents
+    .filter((patent) => patent.qualityScore > 0)
+    .sort(
+      (left, right) =>
+        right.qualityScore - left.qualityScore ||
+        right.forwardCitationsCount - left.forwardCitationsCount ||
+        left.publicationNumber.localeCompare(right.publicationNumber),
+    )
+    .slice(0, limit);
 
 export const getDomainFilterOptions = (domain: DomainDetail) => ({
   technologies: domain.technologies.map((technology) => technology.name),

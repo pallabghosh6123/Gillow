@@ -5,10 +5,8 @@ import {
   ArrowRight,
   BarChart3,
   Building2,
-  CalendarDays,
   FileText,
   Filter,
-  Layers,
   Lightbulb,
   Loader2,
   Search,
@@ -16,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import PatentCard from '../components/PatentCard';
+import LockedSection from '../components/LockedSection';
 import { useGillow } from '../context/GillowContext';
 import { DomainDetail as DomainDetailData, Patent } from '../types';
 import { api } from '../utils/api';
@@ -23,9 +22,10 @@ import {
   domainCompanyForPatent,
   domainPublicationYearForPatent,
   getDomainFilterOptions,
+  getTopPatents,
 } from '../data/domainDetails';
 import { BubbleChart } from '../components/BubbleChart';
-import { hasText } from '../utils/patentDisplay';
+import { formatShare, hasText } from '../utils/patentDisplay';
 import { trackEvent } from '../utils/analytics';
 
 type SortMode = 'score' | 'newest' | 'citations' | 'family';
@@ -106,6 +106,97 @@ const EmptyState = ({ title, text }: { title: string; text: string }) => (
     <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">{text}</p>
   </div>
 );
+
+const SectionHeading = ({ title }: { title: string }) => (
+  <div>
+    <h2 className="text-3xl font-semibold tracking-tight text-slate-900">{title}</h2>
+  </div>
+);
+
+const TopPatents = ({ patents, unscoredCount }: { patents: Patent[]; unscoredCount: number }) => (
+  <section id="top-patents" className="space-y-5">
+    <SectionHeading title="Top patents by quality score" />
+    {patents.length === 0 ? (
+      <p className="text-sm leading-6 text-slate-600">Quality scores are missing for the patents in this domain, so they cannot be ranked.</p>
+    ) : (
+    <>
+    <p className="max-w-3xl text-sm leading-6 text-slate-600">
+      Ranked by quality score, out of 100. Ties are ordered by forward citations, then patent number.{' '}
+      {unscoredCount > 0 && `${unscoredCount.toLocaleString()} patents have no quality score and are not ranked. `}
+      <Link to="/methodology" className="whitespace-nowrap font-medium text-[#18428f] underline underline-offset-2 hover:no-underline">
+        How is this calculated?
+      </Link>
+    </p>
+    <ol className="divide-y divide-[#e4e5e6] rounded-xl border border-[#e4e5e6] bg-white">
+      {patents.map((patent, index) => (
+        <li key={patent.publicationNumber}>
+          <Link to={`/patent/${patent.publicationNumber}`} className="flex items-start gap-4 p-4 transition hover:bg-slate-50 sm:items-center sm:px-6">
+            <span className="w-5 shrink-0 text-base font-semibold tabular-nums text-slate-500">{index + 1}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-base font-semibold leading-6 text-[#18428f]">{patent.title}</span>
+              <span className="mt-1 block text-sm text-slate-500">
+                {patent.publicationNumber}
+                {hasText(patent.assignee.name) && `, ${patent.assignee.name}`}
+              </span>
+            </span>
+            <span className="shrink-0 text-right">
+              <span className="block text-2xl font-semibold leading-none tabular-nums text-[#18428f]">{patent.qualityScore}</span>
+              <span className="mt-1 block text-xs text-slate-500">Quality score</span>
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ol>
+    </>
+    )}
+  </section>
+);
+
+const yearRange = (values: string[]) => {
+  const years = values.map((value) => new Date(value).getFullYear()).filter((year) => !Number.isNaN(year)).sort((a, b) => a - b);
+  if (years.length === 0) return 'Not available';
+  const [first, last] = [years[0], years[years.length - 1]];
+  return first === last ? String(first) : `${first} to ${last}`;
+};
+
+// Every line here restates something in the patent records or in the code that calculates this page.
+const DomainSources = ({ domain }: { domain: DomainDetailData }) => {
+  const { patents } = domain;
+  const types = new Map<string, number>();
+  patents.forEach((patent) => {
+    if (hasText(patent.patentType)) types.set(patent.patentType, (types.get(patent.patentType) || 0) + 1);
+  });
+  const withoutValue = patents.filter((patent) => !(patent.valuationEstimate > 0)).length;
+  const rows = [
+    { label: 'Records', value: `${patents.length.toLocaleString()} patent records` },
+    { label: 'Record types', value: Array.from(types, ([type, count]) => `${type}: ${count.toLocaleString()}`).join(', ') },
+    { label: 'Filing years', value: yearRange(patents.map((patent) => patent.filingDate)) },
+    { label: 'Publication years', value: yearRange(patents.map((patent) => patent.publicationDate)) },
+    { label: 'Companies', value: 'Current assignees, or original assignees where no current one is listed.' },
+    { label: 'Family size', value: 'INPADOC family members listed in each record.' },
+    {
+      label: 'Indicative values',
+      value: `The valuation given in each record.${withoutValue > 0 ? ` ${withoutValue.toLocaleString()} records have none.` : ''}`,
+    },
+  ].filter((row) => row.value);
+
+  return (
+    <section id="sources" className="rounded-xl border border-[#e4e5e6] bg-white p-6">
+      <h2 className="text-xl font-semibold tracking-tight text-[#18428f]">Sources</h2>
+      <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600">
+        Figures on this page are calculated from a copy of the patent records stored with this site, not from live search, so totals can differ from search results.
+      </p>
+      <dl className="mt-5 grid gap-x-8 gap-y-4 sm:grid-cols-2">
+        {rows.map((row) => (
+          <div key={row.label}>
+            <dt className="text-sm text-slate-500">{row.label}</dt>
+            <dd className="mt-1 text-sm font-medium leading-6 text-slate-900">{row.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+};
 
 const FilterSelect = ({
   label,
@@ -235,7 +326,8 @@ const DomainDetail: React.FC = () => {
   const maxTrendCount = Math.max(...trendSlice.map((trend) => trend.count), 1);
   const trendChartHeight = Math.min(280, Math.max(190, 150 + trendSlice.length * 8));
   const trendMaxBarHeight = Math.max(90, trendChartHeight - 34);
-  const trendChartMinWidth = Math.max(720, trendSlice.length * 88);
+  const trendChartMinWidth = trendSlice.length * 25;
+  const topPatents = useMemo(() => (domain ? getTopPatents(domain) : []), [domain]);
   const visiblePatents = filteredPatents.slice(0, visibleCount);
 
   const resetFilters = () => {
@@ -307,7 +399,7 @@ const DomainDetail: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-white text-slate-900">
-      <header className="border-b border-slate-200 bg-gradient-to-b from-slate-50 to-white">
+      <header className="border-b border-[#e4e5e6] bg-[#f7f7f8]">
         <div className="mx-auto max-w-[1320px] px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
           <div className="mb-8 flex flex-wrap items-center gap-3">
             <Link
@@ -325,43 +417,36 @@ const DomainDetail: React.FC = () => {
             </Link>
           </div>
 
-          <div className="grid gap-10 lg:grid-cols-[minmax(0,1.35fr)_minmax(320px,0.65fr)] lg:items-end">
-            <div>
-              <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-blue-100 bg-blue-50 px-3 py-1 text-xs font-semibold uppercase tracking-[0.14em] text-[#00bdcd]">
-                <Layers size={13} />
-                Domain Detail
-              </div>
-              <h1 className="max-w-4xl text-4xl font-bold leading-tight tracking-tight text-slate-900 md:text-6xl">
-                {domain.name}
-              </h1>
-              <p className="mt-5 max-w-3xl text-base leading-7 text-slate-600 md:text-lg">
-                {domain.description}
-              </p>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              {domain.stats.map((stat) => (
-                <div key={stat.key} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                  <p className="text-2xl font-semibold tabular-nums text-slate-900">{stat.value}</p>
-                  <p className="mt-1 text-xs font-semibold uppercase tracking-[0.14em] text-slate-400">{stat.label}</p>
-                  {stat.helper && <p className="mt-2 text-xs text-slate-500">{stat.helper}</p>}
-                </div>
-              ))}
-            </div>
-          </div>
+          <h1 className="max-w-4xl text-4xl font-bold leading-tight tracking-tight text-slate-900 md:text-6xl">
+            {domain.name}
+          </h1>
+          <h2 className="mt-8 text-xl font-semibold tracking-tight text-[#18428f]">What this domain covers</h2>
+          <p className="mt-2 max-w-3xl text-base leading-7 text-slate-600 md:text-lg">{domain.description}</p>
         </div>
       </header>
 
       <main className="mx-auto max-w-[1320px] space-y-12 px-4 py-12 sm:px-6 lg:px-8">
-        <section className="grid gap-8 lg:grid-cols-[minmax(0,1.3fr)_minmax(320px,0.7fr)]">
-          <div className="space-y-5">
+        <section id="key-numbers" className="space-y-5">
+          <SectionHeading title="Key numbers" />
+          <dl className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
+            {domain.stats.map((stat) => (
+              <div key={stat.key} className="flex flex-col rounded-xl border border-[#e4e5e6] bg-white p-4 shadow-[0_2px_6px_rgba(16,47,106,0.07)] sm:p-5 last:col-span-2 lg:last:col-span-1">
+                <dt className="order-2 mt-1 text-sm font-semibold text-slate-700">{stat.label}</dt>
+                <dd className="order-1 whitespace-nowrap text-xl font-semibold tabular-nums text-[#18428f] sm:text-2xl">{stat.value}</dd>
+                {stat.helper && <dd className="order-3 mt-1 text-xs leading-5 text-slate-500">{stat.helper}</dd>}
+              </div>
+            ))}
+          </dl>
+        </section>
+
+        <section id="clusters" className="space-y-5">
             <div>
               <p className="text-sm font-semibold uppercase tracking-[0.16em] text-[#00bdcd]">Solution Areas</p>
-              <h2 className="mt-2 text-3xl font-semibold tracking-tight text-slate-900">Major technology clusters</h2>
+              <h2 className="mt-2 text-3xl font-semibold tracking-tight text-slate-900">Technology clusters</h2>
             </div>
 
             {domain.technologies.length > 0 ? (
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
                 {domain.technologies.slice(0, 8).map((technology) => {
                   const isActive = selectedTechnology === technology.name;
                   return (
@@ -386,12 +471,12 @@ const DomainDetail: React.FC = () => {
                         <div>
                           <h3 className="text-base font-semibold text-slate-900">{technology.name}</h3>
                           <p className="mt-1 text-sm text-slate-500">
-                            {technology.patentCount.toLocaleString()} patents - {technology.share}% of domain
+                            {technology.patentCount.toLocaleString()} patents - {formatShare(technology.patentCount, domain.patents.length)} of domain
                           </p>
                         </div>
                       </div>
                       <div className="mt-4 h-2 overflow-hidden rounded-full bg-slate-100">
-                        <div className="h-full rounded-full bg-[#00bdcd]" style={{ width: `${Math.max(6, technology.share)}%` }} />
+                        <div className="h-full rounded-full bg-[#00bdcd]" style={{ width: `${(technology.patentCount / domain.patents.length) * 100}%` }} />
                       </div>
                     </button>
                   );
@@ -400,121 +485,20 @@ const DomainDetail: React.FC = () => {
             ) : (
               <EmptyState title="No solution areas yet" text="Subdomain data is not available for this domain in the current dataset." />
             )}
-          </div>
 
-          <aside className="space-y-5">
-            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-              <div className="mb-5 flex items-center justify-between gap-4">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">Key Players</p>
-                  <h2 className="mt-1 text-xl font-semibold text-slate-900">Companies</h2>
-                </div>
-                <Building2 size={20} className="text-[#00bdcd]" />
-              </div>
-              {domain.companies.length > 0 ? (
-                <div className="space-y-3">
-                  {domain.companies.slice(0, 8).map((company, index) => (
-                    <button
-                      key={company.name}
-                      type="button"
-                      onClick={() => {
-                        trackEvent('CTA Clicked', {
-                          label: 'Key Player',
-                          value: company.name,
-                          source: 'domain-detail',
-                        });
-                        setSelectedCompany(company.name);
-                        scrollToPatentsSection();
-                      }}
-                      className="flex w-full items-center justify-between gap-4 rounded-xl border border-slate-100 bg-slate-50 px-4 py-3 text-left transition hover:border-[#00bdcd] hover:bg-white"
-                    >
-                      <span className="flex min-w-0 items-center gap-3">
-                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-xs font-semibold text-slate-500 shadow-sm">
-                          {index + 1}
-                        </span>
-                        <span className="min-w-0">
-                          <span className="block truncate text-sm font-semibold text-slate-800">{company.name}</span>
-                          <span className="text-xs text-slate-500">
-                            {company.share}% share{company.latestFilingYear ? ` - latest ${company.latestFilingYear}` : ''}
-                          </span>
-                        </span>
-                      </span>
-                      <span className="text-sm font-semibold tabular-nums text-slate-500">{company.patentCount}</span>
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <EmptyState title="No company data" text="Assignee information is not available for this domain yet." />
-              )}
-            </section>
-
-          </aside>
+            <LockedSection title="Problems each technology cluster solves" headingLevel={3} />
         </section>
 
-        <AssigneeCompetitiveLandscape
-          domain={domain}
-          onSelectAssignee={(assignee) => {
-            setSelectedCompany(assignee);
-            document.getElementById('domain-patents')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          }}
+        <TopPatents
+          patents={topPatents}
+          unscoredCount={domain.patents.filter((patent) => !(patent.qualityScore > 0)).length}
         />
-
-        {/*
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="mb-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-            <div>
-              <p className="text-sm font-semibold uppercase tracking-[0.16em] text-[#00bdcd]">Year-wise Activity</p>
-              <h2 className="mt-2 text-3xl font-semibold tracking-tight text-slate-900">Filing trend</h2>
-            </div>
-            <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-4 py-2 text-sm font-medium text-slate-600">
-              <TrendingUp size={16} className="text-[#00bdcd]" />
-              {domain.patents.length.toLocaleString()} total records
-            </div>
-          </div>
-
-          {trendSlice.length > 0 ? (
-            <div className="overflow-x-auto pb-2">
-              <div className="flex items-end gap-3" style={{ minWidth: `${trendChartMinWidth}px` }}>
-                {trendSlice.map((trend) => {
-                  const height = Math.max(14, Math.round((trend.count / maxTrendCount) * trendMaxBarHeight));
-                  const labelOffset = height >= trendMaxBarHeight - 8 ? 4 : 8;
-                  return (
-                    <div key={trend.year} className="flex flex-1 flex-col items-center gap-3">
-                      <div
-                        className="relative flex w-full items-end rounded-xl bg-slate-50 px-2"
-                        style={{ height: `${trendChartHeight}px` }}
-                      >
-                        <p
-                          className="absolute left-1/2 -translate-x-1/2 text-sm font-semibold tabular-nums text-slate-900"
-                          style={{ bottom: `${height + labelOffset}px` }}
-                        >
-                          {trend.count}
-                        </p>
-                        <div
-                          className="w-full rounded-t-xl bg-[#00bdcd] transition"
-                          style={{ height: `${height}px` }}
-                          title={`${trend.count} filing${trend.count === 1 ? '' : 's'} in ${trend.year}`}
-                        />
-                      </div>
-                      <div className="text-center">
-                        <p className="text-xs text-slate-400">{trend.year}</p>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          ) : (
-            <EmptyState title="No trend data" text="Filing dates are not available for this domain yet." />
-          )}
-        </section>
-        */}
 
         <section className="space-y-6" id="domain-patents" ref={patentsSectionRef} style={{ scrollMarginTop: '96px' }}>
           <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
             <div>
               <p className="text-sm font-semibold uppercase tracking-[0.16em] text-[#00bdcd]">Related Documents</p>
-              <h2 className="mt-2 text-3xl font-semibold tracking-tight text-slate-900">Patents in this domain</h2>
+              <h2 className="mt-2 text-3xl font-semibold tracking-tight text-slate-900">All patents</h2>
             </div>
             <div className="text-sm font-medium text-slate-500">
               Showing <span className="text-slate-900">{visiblePatents.length}</span> of{' '}
@@ -605,7 +589,119 @@ const DomainDetail: React.FC = () => {
           )}
         </section>
 
-        <section className="grid gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-6 md:grid-cols-3">
+        <section id="companies" className="space-y-6">
+          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="mb-5 flex items-center justify-between gap-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">Key Players</p>
+                <h2 className="mt-1 text-xl font-semibold text-slate-900">Leading companies</h2>
+              </div>
+              <Building2 size={20} className="text-[#00bdcd]" />
+            </div>
+            {domain.companies.length > 0 ? (
+              <div className="grid gap-3 md:grid-cols-2">
+                {domain.companies.slice(0, 8).map((company, index) => (
+                  <button
+                    key={company.name}
+                    type="button"
+                    onClick={() => {
+                      trackEvent('CTA Clicked', {
+                        label: 'Key Player',
+                        value: company.name,
+                        source: 'domain-detail',
+                      });
+                      setSelectedCompany(company.name);
+                      scrollToPatentsSection();
+                    }}
+                    className="flex w-full items-center justify-between gap-4 rounded-xl border border-slate-100 bg-slate-50 px-4 py-3 text-left transition hover:border-[#00bdcd] hover:bg-white"
+                  >
+                    <span className="flex min-w-0 items-center gap-3">
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-xs font-semibold text-slate-500 shadow-sm">
+                        {index + 1}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-semibold text-slate-800">{company.name}</span>
+                        <span className="text-xs text-slate-500">
+                          {formatShare(company.patentCount, domain.patents.length)} share{company.latestFilingYear ? ` - latest ${company.latestFilingYear}` : ''}
+                        </span>
+                      </span>
+                    </span>
+                    <span className="text-sm font-semibold tabular-nums text-slate-500">{company.patentCount}</span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <EmptyState title="No company data" text="Assignee information is not available for this domain yet." />
+            )}
+          </section>
+
+          <AssigneeCompetitiveLandscape
+            domain={domain}
+            onSelectAssignee={(assignee) => {
+              setSelectedCompany(assignee);
+              document.getElementById('domain-patents')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}
+          />
+
+          <section id="filing-trend" className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="mb-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+              <div>
+                <p className="text-sm font-semibold uppercase tracking-[0.16em] text-[#00bdcd]">Year-wise Activity</p>
+                <h2 className="mt-2 text-3xl font-semibold tracking-tight text-slate-900">Filing trend</h2>
+              </div>
+              <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-4 py-2 text-sm font-medium text-slate-600">
+                <TrendingUp size={16} className="text-[#00bdcd]" />
+                {domain.patents.length.toLocaleString()} total records
+              </div>
+            </div>
+
+            <p className="mb-6 max-w-3xl text-sm leading-6 text-slate-600">
+              Patents by filing year. These records were published in {yearRange(domain.patents.map((patent) => patent.publicationDate))}.
+            </p>
+
+            {trendSlice.length > 0 ? (
+              <div className="overflow-x-auto pb-2">
+                <div className="flex items-end gap-1 sm:gap-3" style={{ minWidth: `${trendChartMinWidth}px` }}>
+                  {trendSlice.map((trend) => {
+                    const height = (trend.count / maxTrendCount) * trendMaxBarHeight;
+                    return (
+                      <div key={trend.year} className="flex min-w-0 flex-1 flex-col items-center gap-3">
+                        <div
+                          className="relative flex w-full items-end border-b border-[#e4e5e6]"
+                          style={{ height: `${trendChartHeight}px` }}
+                        >
+                          <p
+                            className="absolute left-1/2 -translate-x-1/2 text-[11px] font-semibold tabular-nums sm:text-sm text-slate-900"
+                            style={{ bottom: `${height + 4}px` }}
+                          >
+                            {trend.count}
+                          </p>
+                          <div
+                            className="w-full rounded-t bg-[#00bdcd] transition"
+                            style={{ height: `${height}px` }}
+                            title={`${trend.count} filing${trend.count === 1 ? '' : 's'} in ${trend.year}`}
+                          />
+                        </div>
+                        <div className="text-center">
+                          <p className="text-[10px] tracking-tight text-slate-500 sm:text-xs sm:tracking-normal">{trend.year}</p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <EmptyState title="No trend data" text="Filing dates are not available for this domain yet." />
+            )}
+          </section>
+        </section>
+
+        <LockedSection title="Key findings" />
+        <LockedSection title="Common questions" />
+
+        <DomainSources domain={domain} />
+
+        <section className="grid gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-6 md:grid-cols-2">
           <div className="flex items-start gap-3">
             <FileText size={20} className="mt-1 text-[#00bdcd]" />
             <div>
@@ -621,15 +717,6 @@ const DomainDetail: React.FC = () => {
               <p className="font-semibold text-slate-900">Data-driven sections</p>
               <p className="mt-1 text-sm leading-6 text-slate-500">
                 Empty data is hidden or shown with fallbacks, so future domain fields can be added without duplicate pages.
-              </p>
-            </div>
-          </div>
-          <div className="flex items-start gap-3">
-            <CalendarDays size={20} className="mt-1 text-[#00bdcd]" />
-            <div>
-              <p className="font-semibold text-slate-900">Activity context</p>
-              <p className="mt-1 text-sm leading-6 text-slate-500">
-                Year-wise activity is based on available filing dates in the current dataset.
               </p>
             </div>
           </div>
