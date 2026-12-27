@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - patent-page
+      - live-data
 
 permissions:
   contents: read

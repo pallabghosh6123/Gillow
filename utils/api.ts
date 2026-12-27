@@ -49,7 +49,9 @@ export interface PatentSearchResult {
 export type PatentSearchParams = Record<string, string | number | boolean | string[] | undefined>;
 
 let facetsPromise: Promise<PatentFacets | null> | undefined;
-let featuredPromise: Promise<PatentSearchResult> | undefined;
+
+/** Shown on the home page. The first one is also the sample patent. */
+export const FEATURED_PATENT_NUMBERS = ['US11540457B2', 'US11541299B2', 'US11541715B2', 'US11541718B2'];
 
 /** True for a complete publication number such as US11648006B2. */
 export const isPublicationNumber = (value: string) => /^[A-Z]{2}[A-Z]{0,2}\d{4,}[A-Z]\d?$/i.test(value.trim());
@@ -190,17 +192,6 @@ export const api = {
         }
     },
 
-    /** Loaded once per visit; a failed request is tried again next time. */
-    getFeaturedPatents: (): Promise<PatentSearchResult> => {
-        if (!featuredPromise) {
-            featuredPromise = api.searchPatents({ pageSize: 4 }).then((result) => {
-                if (result.failed) featuredPromise = undefined;
-                return result;
-            });
-        }
-        return featuredPromise;
-    },
-
     getRelatedPatents: async (publicationNumber: string, limit = 3): Promise<Patent[]> => {
         try {
             const response = await fetch(`/api/patents/related/${encodeURIComponent(publicationNumber)}?limit=${limit}`);
@@ -295,7 +286,12 @@ export const api = {
     },
 
     getPatent: async (id: string): Promise<Patent | undefined> => {
-        return fetchPatentFromServer(id);
+        const patent = await fetchPatentFromServer(id);
+        if (patent) return patent;
+        // The server does not hold every patent in the bundled file yet. A failed request still throws.
+        const filePatent = getPatentById(id);
+        if (filePatent) console.warn(`${id} is not in the patent API; showing the copy from the bundled file.`);
+        return filePatent;
     },
 
     getTrends: async (id: string): Promise<ChartDataPoint[]> => {

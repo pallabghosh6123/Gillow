@@ -5,7 +5,7 @@ import {
   Map as MapIcon, BarChart3, Globe, Sparkles, Lightbulb, SlidersHorizontal, Search as SearchIcon
 } from 'lucide-react';
 import { Patent } from '../types';
-import { api, isPublicationNumber } from '../utils/api';
+import { api, FEATURED_PATENT_NUMBERS, isPublicationNumber } from '../utils/api';
 import PatentCard from '../components/PatentCard';
 import { trackEvent } from '../utils/analytics';
 
@@ -36,10 +36,9 @@ const MiniStat = ({ label, value }: { label: string; value: string }) => (
 );
 
 const Home: React.FC = () => {
-  const [patents, setPatents] = useState<Patent[]>([]);
+  // One entry per featured number: undefined while loading, null when it could not be loaded.
+  const [featured, setFeatured] = useState<Record<string, Patent | null>>({});
   const [favorites, setFavorites] = useState<string[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [featuredFailed, setFeaturedFailed] = useState(false);
   const [searchValue, setSearchValue] = useState('');
   const [availabilityNotice, setAvailabilityNotice] = useState<string | null>(null);
   const availabilityTimerRef = useRef<number | null>(null);
@@ -48,11 +47,17 @@ const Home: React.FC = () => {
   useEffect(() => {
     let active = true;
     setFavorites(api.getFavorites());
-    void api.getFeaturedPatents().then((result) => {
-      if (!active) return;
-      setPatents(result.patents);
-      setFeaturedFailed(Boolean(result.failed));
-      setLoading(false);
+    FEATURED_PATENT_NUMBERS.forEach((number) => {
+      const show = (patent: Patent | null) => {
+        if (active) setFeatured((current) => ({ ...current, [number]: patent }));
+      };
+      api.getPatent(number).then(
+        (patent) => show(patent || null),
+        (error) => {
+          console.error(`Unable to load featured patent ${number}`, error);
+          show(null);
+        },
+      );
     });
     return () => {
       active = false;
@@ -305,23 +310,27 @@ const Home: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
-              {loading && Array.from({ length: 4 }, (_, index) => (
-                  <div key={index} aria-hidden="true" className="h-96 animate-pulse rounded-xl border border-[#e4e5e6] bg-[#f7f7f8]" />
-              ))}
-              {!loading && patents.length === 0 && (
+              {FEATURED_PATENT_NUMBERS.every((number) => featured[number] === null) && (
                   <p className="text-sm leading-6 text-slate-600 md:col-span-2 lg:col-span-4">
-                    {featuredFailed ? 'Featured patents could not be loaded. Please try again later.' : 'No featured patents are available.'}
+                    Featured patents could not be loaded. Please try again later.
                   </p>
               )}
-              {patents.slice(0, 4).map((p) => (
+              {FEATURED_PATENT_NUMBERS.map((number) => {
+                const p = featured[number];
+                if (p === null) return null;
+                if (!p) {
+                  return <div key={number} aria-hidden="true" className="h-96 animate-pulse rounded-xl border border-[#e4e5e6] bg-[#f7f7f8]" />;
+                }
+                return (
                   <PatentCard 
-                    key={p.id} 
+                    key={number}
                     patent={p} 
                     href={`/patent/${p.publicationNumber}`}
                     isFavorite={favorites.includes(p.id)}
                     onToggleFavorite={() => toggleFav(p.id)}
                   />
-              ))}
+                );
+              })}
           </div>
         </div>
       </section>

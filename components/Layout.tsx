@@ -8,13 +8,13 @@ import {
 import { useGillow } from '../context/GillowContext';
 import AdvancedSearchModal, { type AdvancedSearchFormData } from './AdvancedSearchModal';
 import ServerConfigModal from './ServerConfigModal';
-import { api, isPublicationNumber } from '../utils/api';
+import { api, FEATURED_PATENT_NUMBERS, isPublicationNumber } from '../utils/api';
 import SeoManager from './SeoManager';
 import CookieConsentBanner from './CookieConsentBanner';
 import { trackEvent } from '../utils/analytics';
 
 const SUGGESTION_DELAY_MS = 300;
-const MIN_SUGGESTION_LENGTH = 2;
+const MIN_SUGGESTION_LENGTH = 6;
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -178,15 +178,9 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
     }
 
     if (actionType === 'sample-patent') {
-      void api.getFeaturedPatents().then(({ patents }) => {
-        const sample = patents[0];
-        if (!sample) {
-          navigate('/browse');
-          return;
-        }
-        trackEvent('Patent Card Clicked', { publication_number: sample.publicationNumber, source: 'info-dialog' });
-        navigate(`/patent/${sample.publicationNumber}`);
-      });
+      const sample = FEATURED_PATENT_NUMBERS[0];
+      trackEvent('Patent Card Clicked', { publication_number: sample, source: 'info-dialog' });
+      navigate(`/patent/${sample}`);
     }
   };
 
