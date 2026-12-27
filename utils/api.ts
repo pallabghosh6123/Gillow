@@ -42,11 +42,17 @@ export interface PatentSearchResult {
     total: number;
     page?: number;
     pageSize?: number;
+    /** True when the request itself failed, as opposed to finding nothing. */
+    failed?: boolean;
 }
 
 export type PatentSearchParams = Record<string, string | number | boolean | string[] | undefined>;
 
 let facetsPromise: Promise<PatentFacets | null> | undefined;
+let featuredPromise: Promise<PatentSearchResult> | undefined;
+
+/** True for a complete publication number such as US11648006B2. */
+export const isPublicationNumber = (value: string) => /^[A-Z]{2}[A-Z]{0,2}\d{4,}[A-Z]\d?$/i.test(value.trim());
 
 const normalizeFacetValues = (values: Array<string | FacetValue | { name: string; count: number }>): FacetValue[] =>
     values.map((item) => typeof item === 'string'
@@ -125,16 +131,15 @@ const buildTrendSeries = (patents: Patent[]): ChartDataPoint[] => {
         .map(([year, count]) => ({ year, count }));
 };
 
+/** Resolves to undefined when the server has no such patent. Throws when the request fails. */
 const fetchPatentFromServer = async (publicationNumber: string): Promise<Patent | undefined> => {
-    try {
-        const res = await fetch('/api/patents/detail/' + encodeURIComponent(publicationNumber));
-        if (!res.ok) return undefined;
-        const data = await res.json(); // { raw, domains, source_files }
-        const patent = parsePatentRow(data.raw);
-        return { ...patent, domains: data.domains, sourceFiles: data.source_files } as Patent;
-    } catch {
-        return undefined;
-    }
+    const res = await fetch('/api/patents/detail/' + encodeURIComponent(publicationNumber));
+    if (res.status === 404) return undefined;
+    if (!res.ok) throw new Error(`Patent request failed: ${res.status}`);
+    const data = await res.json(); // { raw, domains, source_files }
+    if (!data?.raw) throw new Error('Patent response has no record');
+    const patent = parsePatentRow(data.raw);
+    return { ...patent, domains: data.domains, sourceFiles: data.source_files } as Patent;
 };
 
 export const api = {
@@ -160,7 +165,7 @@ export const api = {
         return facetsPromise;
     },
 
-    searchPatents: async (params: URLSearchParams | PatentSearchParams): Promise<PatentSearchResult> => {
+    searchPatents: async (params: URLSearchParams | PatentSearchParams, signal?: AbortSignal): Promise<PatentSearchResult> => {
         try {
             const query = params instanceof URLSearchParams ? params : new URLSearchParams();
             if (!(params instanceof URLSearchParams)) {
@@ -170,7 +175,7 @@ export const api = {
                     else query.set(key, String(value));
                 });
             }
-            const response = await fetch(`/api/patents/search?${query}`);
+            const response = await fetch(`/api/patents/search?${query}`, { signal });
             if (!response.ok) throw new Error(`Search request failed: ${response.status}`);
             const data = await response.json();
             return {
@@ -180,9 +185,20 @@ export const api = {
                 pageSize: data.pageSize,
             };
         } catch (error) {
-            console.error('Unable to search patents', error);
-            return { patents: [], total: 0 };
+            if (!signal?.aborted) console.error('Unable to search patents', error);
+            return { patents: [], total: 0, failed: true };
         }
+    },
+
+    /** Loaded once per visit; a failed request is tried again next time. */
+    getFeaturedPatents: (): Promise<PatentSearchResult> => {
+        if (!featuredPromise) {
+            featuredPromise = api.searchPatents({ pageSize: 4 }).then((result) => {
+                if (result.failed) featuredPromise = undefined;
+                return result;
+            });
+        }
+        return featuredPromise;
     },
 
     getRelatedPatents: async (publicationNumber: string, limit = 3): Promise<Patent[]> => {
@@ -279,7 +295,7 @@ export const api = {
     },
 
     getPatent: async (id: string): Promise<Patent | undefined> => {
-        return getPatentById(id) || await fetchPatentFromServer(id);
+        return fetchPatentFromServer(id);
     },
 
     getTrends: async (id: string): Promise<ChartDataPoint[]> => {

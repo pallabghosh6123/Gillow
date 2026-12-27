@@ -8,10 +8,13 @@ import {
 import { useGillow } from '../context/GillowContext';
 import AdvancedSearchModal, { type AdvancedSearchFormData } from './AdvancedSearchModal';
 import ServerConfigModal from './ServerConfigModal';
-import { PATENTS } from '../data/patents';
+import { api, isPublicationNumber } from '../utils/api';
 import SeoManager from './SeoManager';
 import CookieConsentBanner from './CookieConsentBanner';
 import { trackEvent } from '../utils/analytics';
+
+const SUGGESTION_DELAY_MS = 300;
+const MIN_SUGGESTION_LENGTH = 2;
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -38,21 +41,33 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
   const navigate = useNavigate();
   const isLandscapePage = location.pathname === '/landscape';
   const isHomePage = location.pathname === '/';
-  const searchSuggestions = useMemo(() => {
-    const publicationNumbers = PATENTS.map((patent) => patent.publicationNumber).filter(Boolean) as string[];
-    return Array.from(new Set(publicationNumbers)).sort();
-  }, []);
-  const filteredSuggestions = useMemo(() => {
-    const trimmedQuery = searchValue.trim().toLowerCase();
-    if (!trimmedQuery) return searchSuggestions.slice(0, 8);
-    return searchSuggestions.filter((suggestion) => suggestion.toLowerCase().includes(trimmedQuery)).slice(0, 8);
-  }, [searchSuggestions, searchValue]);
-  const patentSearchHistory = useMemo(() => {
-    return searchHistory.filter((entry) => {
-      const trimmedEntry = entry.trim().toLowerCase();
-      return Boolean(trimmedEntry && searchSuggestions.some((suggestion) => suggestion.toLowerCase().includes(trimmedEntry)));
-    });
-  }, [searchHistory, searchSuggestions]);
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [suggestionState, setSuggestionState] = useState<'idle' | 'loading' | 'done' | 'failed'>('idle');
+  useEffect(() => {
+    const query = searchValue.trim();
+    setSuggestions([]);
+    if (query.length < MIN_SUGGESTION_LENGTH) {
+      setSuggestionState('idle');
+      return;
+    }
+    setSuggestionState('loading');
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      const result = await api.searchPatents({ q: query, pn: 1, pageSize: 8 }, controller.signal);
+      if (controller.signal.aborted) return;
+      setSuggestions(Array.from(new Set(result.patents.map((patent) => patent.publicationNumber).filter(Boolean))));
+      setSuggestionState(result.failed ? 'failed' : 'done');
+    }, SUGGESTION_DELAY_MS);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [searchValue]);
+  // The header searches patent numbers only, so other past searches are left out.
+  const patentSearchHistory = useMemo(
+    () => searchHistory.filter((entry) => /^[A-Z]{0,4}\d+[A-Z]?\d?$/i.test(entry.trim())),
+    [searchHistory],
+  );
   const advancedSearchInitialValues = useMemo<AdvancedSearchFormData>(() => {
     const params = new URLSearchParams(location.search);
     const searchIn = params.getAll('in');
@@ -111,19 +126,13 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
 
   const patentNumberSearchPath = (query: string) => `/search?q=${encodeURIComponent(query)}&pn=1`;
 
-  const findExactPatent = (query: string) => {
-    const normalized = query.trim().toLowerCase();
-    return PATENTS.find((patent) => patent.publicationNumber.toLowerCase() === normalized);
-  };
-
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (searchValue.trim()) {
       const query = searchValue.trim();
       trackEvent('Search Completed', { query, source: 'header' });
-      const patent = findExactPatent(query);
-      if (patent) {
-        navigate(`/patent/${patent.id}`);
+      if (isPublicationNumber(query)) {
+        navigate(`/patent/${query.toUpperCase()}`);
       } else {
         navigate(patentNumberSearchPath(query));
       }
@@ -135,12 +144,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
   const handleSuggestionSelect = (value: string) => {
     setSearchValue(value);
     trackEvent('Search Completed', { query: value, source: 'header-suggestion' });
-    const patent = findExactPatent(value);
-    if (patent) {
-      navigate(`/patent/${patent.id}`);
-    } else {
-      navigate(patentNumberSearchPath(value));
-    }
+    navigate(`/patent/${value}`);
     setShowSearchHistory(false);
     setSearchValue('');
   };
@@ -173,9 +177,16 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
       return;
     }
 
-    if (actionType === 'sample-patent' && PATENTS[0]) {
-      trackEvent('Patent Card Clicked', { publication_number: PATENTS[0].publicationNumber, source: 'info-dialog' });
-      navigate(`/patent/${PATENTS[0].publicationNumber}`);
+    if (actionType === 'sample-patent') {
+      void api.getFeaturedPatents().then(({ patents }) => {
+        const sample = patents[0];
+        if (!sample) {
+          navigate('/browse');
+          return;
+        }
+        trackEvent('Patent Card Clicked', { publication_number: sample.publicationNumber, source: 'info-dialog' });
+        navigate(`/patent/${sample.publicationNumber}`);
+      });
     }
   };
 
@@ -256,15 +267,22 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                     </div>
                 </form>
 
-                {showSearchHistory && (filteredSuggestions.length > 0 || patentSearchHistory.length > 0) && (
+                {showSearchHistory && (suggestionState !== 'idle' || patentSearchHistory.length > 0) && (
                     <div className="absolute top-full left-0 right-0 mt-2 bg-white border border-slate-200 rounded-2xl shadow-2xl p-4 animate-in fade-in slide-in-from-top-2 z-[70]">
-                        {filteredSuggestions.length > 0 && (
+                        {suggestionState !== 'idle' && suggestions.length === 0 && (
+                          <p role="status" className="px-2 pb-3 text-sm text-slate-500">
+                            {suggestionState === 'loading' && 'Searching...'}
+                            {suggestionState === 'done' && 'No matching patent numbers.'}
+                            {suggestionState === 'failed' && 'Suggestions could not be loaded.'}
+                          </p>
+                        )}
+                        {suggestions.length > 0 && (
                           <>
                             <div className="flex items-center justify-between mb-3 px-2">
                                 <span className="flex items-center gap-2 text-xs font-medium uppercase tracking-[0.16em] text-slate-400"><SearchIcon size={12}/> Suggested Matches</span>
                             </div>
                             <div className="space-y-1 mb-3">
-                              {filteredSuggestions.map((suggestion) => (
+                              {suggestions.map((suggestion) => (
                                 <button 
                                     key={suggestion}
                                     onMouseDown={(event) => {

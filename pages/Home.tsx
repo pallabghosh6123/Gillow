@@ -4,8 +4,8 @@ import {
   Tag, ArrowRight, 
   Map as MapIcon, BarChart3, Globe, Sparkles, Lightbulb, SlidersHorizontal, Search as SearchIcon
 } from 'lucide-react';
-import { DomainDetail, Patent } from '../types';
-import { api } from '../utils/api';
+import { Patent } from '../types';
+import { api, isPublicationNumber } from '../utils/api';
 import PatentCard from '../components/PatentCard';
 import { trackEvent } from '../utils/analytics';
 
@@ -37,36 +37,30 @@ const MiniStat = ({ label, value }: { label: string; value: string }) => (
 
 const Home: React.FC = () => {
   const [patents, setPatents] = useState<Patent[]>([]);
-  const [domains, setDomains] = useState<DomainDetail[]>([]);
   const [favorites, setFavorites] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
+  const [featuredFailed, setFeaturedFailed] = useState(false);
   const [searchValue, setSearchValue] = useState('');
   const [availabilityNotice, setAvailabilityNotice] = useState<string | null>(null);
   const availabilityTimerRef = useRef<number | null>(null);
   const navigate = useNavigate();
 
   useEffect(() => {
-    const load = async () => {
-      setLoading(true);
-      const [patentData, domainData] = await Promise.all([
-        api.getPatents(),
-        api.getDomains()
-      ]);
-      setPatents(patentData);
-      setDomains(domainData);
-      setFavorites(api.getFavorites());
+    let active = true;
+    setFavorites(api.getFavorites());
+    void api.getFeaturedPatents().then((result) => {
+      if (!active) return;
+      setPatents(result.patents);
+      setFeaturedFailed(Boolean(result.failed));
       setLoading(false);
+    });
+    return () => {
+      active = false;
     };
-    load();
   }, []);
 
   const toggleFav = (id: string) => {
     setFavorites(api.toggleFavorite(id));
-  };
-
-  const findExactPatent = (query: string) => {
-    const normalized = query.trim().toLowerCase();
-    return patents.find((patent) => patent.publicationNumber.toLowerCase() === normalized);
   };
 
   useEffect(() => {
@@ -105,9 +99,8 @@ const Home: React.FC = () => {
     if (!query) return;
 
     trackEvent('Search Completed', { query, source: 'home' });
-    const patent = findExactPatent(query);
-    if (patent) {
-      navigate(`/patent/${patent.id}`);
+    if (isPublicationNumber(query)) {
+      navigate(`/patent/${query.toUpperCase()}`);
     } else {
       navigate(`/search?q=${encodeURIComponent(query)}&pn=1`);
     }
@@ -312,6 +305,14 @@ const Home: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
+              {loading && Array.from({ length: 4 }, (_, index) => (
+                  <div key={index} aria-hidden="true" className="h-96 animate-pulse rounded-xl border border-[#e4e5e6] bg-[#f7f7f8]" />
+              ))}
+              {!loading && patents.length === 0 && (
+                  <p className="text-sm leading-6 text-slate-600 md:col-span-2 lg:col-span-4">
+                    {featuredFailed ? 'Featured patents could not be loaded. Please try again later.' : 'No featured patents are available.'}
+                  </p>
+              )}
               {patents.slice(0, 4).map((p) => (
                   <PatentCard 
                     key={p.id} 

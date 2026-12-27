@@ -339,11 +339,8 @@ const timelineCurrentStepId = (patent: Patent, tone: Tone) => {
   return 'filing';
 };
 
-const buildContinuityApps = (patent: Patent, catalog: Patent[]) => {
+const buildContinuityApps = (patent: Patent) => {
   const currentPublication = normalizeUpper(patent.publicationNumber);
-  const catalogByPublication = new Map(
-    catalog.map((item) => [normalizeUpper(item.publicationNumber), item]),
-  );
 
   const buildApp = (
     relation: string,
@@ -351,30 +348,17 @@ const buildContinuityApps = (patent: Patent, catalog: Patent[]) => {
     index: number,
   ): ContinuityApp => {
     const normalizedPublication = normalizeUpper(publicationNumber);
-    const matchedPatent = catalogByPublication.get(normalizedPublication);
-    const status = continuityStatusOf(normalizedPublication, matchedPatent);
-    const fallbackTrackCodes = uniqUpper(patent.trackOneCodes).slice(index, index + 2);
-    const trackCodes =
-      matchedPatent && matchedPatent.trackOneCodes.length > 0
-        ? uniqUpper(matchedPatent.trackOneCodes)
-        : matchedPatent && fallbackTrackCodes.length > 0
-          ? fallbackTrackCodes
-          : [];
-
+    const status = continuityStatusOf(normalizedPublication);
     return {
       relation,
       publicationNumber: normalizedPublication,
-      filingDate: matchedPatent
-        ? formatDate(matchedPatent.filingDate)
-        : '',
+      filingDate: '',
       statusLabel: status.label,
       tone: status.tone,
-      trackCodes,
-      miniTimeline: buildMiniTimeline(status.tone, matchedPatent),
-      isLinked: Boolean(matchedPatent),
-      detailText: matchedPatent
-        ? `Filed ${formatDate(matchedPatent.filingDate, 'date unavailable')}`
-        : CONTINUITY_NOT_LINKED_MESSAGE,
+      trackCodes: [],
+      miniTimeline: buildMiniTimeline(status.tone),
+      isLinked: false,
+      detailText: CONTINUITY_NOT_LINKED_MESSAGE,
     };
   };
 
@@ -405,8 +389,6 @@ const buildContinuityApps = (patent: Patent, catalog: Patent[]) => {
   const candidateMembers = uniqUpper(patent.inpadocFamilyMembers)
     .filter((member) => member !== currentPublication)
     .sort((left, right) => {
-      const leftPatent = catalogByPublication.get(left);
-      const rightPatent = catalogByPublication.get(right);
       const leftPriority = left.startsWith(normalizeUpper(patent.jurisdiction || ''))
         ? 0
         : 1;
@@ -414,9 +396,6 @@ const buildContinuityApps = (patent: Patent, catalog: Patent[]) => {
         ? 0
         : 1;
       if (leftPriority !== rightPriority) return leftPriority - rightPriority;
-      const leftDate = leftPatent?.filingDate ? new Date(leftPatent.filingDate).getTime() : Number.MAX_SAFE_INTEGER;
-      const rightDate = rightPatent?.filingDate ? new Date(rightPatent.filingDate).getTime() : Number.MAX_SAFE_INTEGER;
-      if (leftDate !== rightDate) return leftDate - rightDate;
       return left.localeCompare(right);
     });
 
@@ -432,7 +411,6 @@ const buildContinuityApps = (patent: Patent, catalog: Patent[]) => {
 const buildTimeline = (
   patent: Patent,
   status: { label: string; tone: Tone },
-  catalog: Patent[],
 ): Lifecycle => {
   const trackByStep = groupTrackCodesByStep(patent);
   const steps: Omit<Step, 'state'>[] = [
@@ -521,7 +499,7 @@ const buildTimeline = (
       state: index < current ? 'completed' : index === current ? 'current' : 'upcoming',
     })) as Step[],
     trackCodes: uniqUpper(patent.trackOneCodes),
-    continuityApps: buildContinuityApps(patent, catalog),
+    continuityApps: buildContinuityApps(patent),
   };
 };
 
@@ -574,7 +552,7 @@ const relatedSummary = (patent: Patent) => {
   return '';
 };
 
-const makeView = (patent: Patent, catalog: Patent[]): View => {
+const makeView = (patent: Patent): View => {
   const title = hasText(patent.title) ? patent.title : patent.publicationNumber;
   const abstract = hasText(patent.abstract) ? patent.abstract : '';
   const status = statusOf(patent);
@@ -598,7 +576,7 @@ const makeView = (patent: Patent, catalog: Patent[]): View => {
     valuation,
     abstractPreview: split.preview,
     abstractRest: split.rest,
-    timeline: buildTimeline(patent, status, catalog),
+    timeline: buildTimeline(patent, status),
     claims: [
       { label: 'Independent claims', value: patent.independentClaimsCount, hint: 'Core coverage', icon: ShieldCheck },
       { label: 'Dependent claims', value: patent.dependentClaimsCount, hint: 'Fallback protection', icon: Link2 },
@@ -648,16 +626,17 @@ const PatentDetailRedesign: React.FC = () => {
   const { patentId } = useParams();
   const navigate = useNavigate();
   const [patent, setPatent] = useState<Patent | null>(null);
-  const [catalog, setCatalog] = useState<Patent[]>([]);
   const [related, setRelated] = useState<Patent[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [shareFeedback, setShareFeedback] = useState('');
   const [showFullAbstract, setShowFullAbstract] = useState(false);
   const [activeStepId, setActiveStepId] = useState('');
   const [mobileStepId, setMobileStepId] = useState('');
   const [activeJumpId, setActiveJumpId] = useState('overview');
   const [availableJumpIds, setAvailableJumpIds] = useState<string[]>([]);
-  const view = useMemo(() => (patent ? makeView(patent, catalog) : null), [patent, catalog]);
+  const view = useMemo(() => (patent ? makeView(patent) : null), [patent]);
   // Groups that always hold content are always listed; the effect below drops any that did not render.
   const visibleQuickJumpItems = useMemo(
     () => (patent && view ? QUICK_JUMP_ITEMS : QUICK_JUMP_ITEMS.filter((item) => item.id === 'overview')),
@@ -667,45 +646,36 @@ const PatentDetailRedesign: React.FC = () => {
   useEffect(() => {
     let alive = true;
     const load = async () => {
+      setPatent(null);
+      setRelated([]);
+      setLoadFailed(false);
       if (!patentId) {
-        setPatent(null);
-        setCatalog([]);
-        setRelated([]);
         setLoading(false);
         return;
       }
       setLoading(true);
       window.scrollTo({ top: 0, behavior: 'auto' });
       try {
-        const [current, allPatents] = await Promise.all([api.getPatent(patentId), api.getPatents()]);
+        const current = await api.getPatent(patentId);
         if (!alive) return;
-        if (!current) {
-          setPatent(null);
-          setCatalog(allPatents);
-          setRelated([]);
-          setLoading(false);
-          return;
-        }
+        setPatent(current || null);
+        setLoading(false);
+        if (!current) return;
+        // Loaded after the page is shown, because this request can be slow.
         const relatedPatents = await api.getRelatedPatents(current.publicationNumber, 3);
-        if (!alive) return;
-        setPatent(current);
-        setCatalog(allPatents);
-        setRelated(relatedPatents);
+        if (alive) setRelated(relatedPatents);
       } catch (error) {
         console.error('Failed to load patent detail page', error);
         if (!alive) return;
-        setPatent(null);
-        setCatalog([]);
-        setRelated([]);
-      } finally {
-        if (alive) setLoading(false);
+        setLoadFailed(true);
+        setLoading(false);
       }
     };
     void load();
     return () => {
       alive = false;
     };
-  }, [patentId]);
+  }, [patentId, attempt]);
 
   useEffect(() => {
     if (!view?.timeline.steps.length) return;
@@ -773,6 +743,7 @@ const PatentDetailRedesign: React.FC = () => {
   };
 
   if (loading) return <Skeleton />;
+  if (loadFailed) return <LoadError onRetry={() => setAttempt((value) => value + 1)} onBack={() => navigate('/browse')} />;
   if (!patent || !view) return <NotFound onBack={() => navigate('/browse')} />;
 
   const activeStep =
@@ -1746,6 +1717,21 @@ const NotFound = ({ onBack }: { onBack: () => void }) => (
         <h1 className="mt-6 text-3xl font-semibold tracking-tight text-slate-900">Patent not found</h1>
         <p className="mt-3 text-base leading-7 text-slate-600">The selected record could not be loaded. Try returning to the PatIndex and opening a different patent detail page.</p>
         <button type="button" onClick={onBack} className={cn('mt-8 inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:border-teal-200 hover:text-teal-700', FOCUS)}><ArrowLeft size={16} />Back to PatIndex</button>
+      </div>
+    </main>
+  </div>
+);
+
+const LoadError = ({ onRetry, onBack }: { onRetry: () => void; onBack: () => void }) => (
+  <div className="min-h-screen bg-white">
+    <main className="mx-auto flex min-h-[70vh] max-w-3xl items-center justify-center px-4 sm:px-6 lg:px-8">
+      <div role="alert" className="w-full rounded-xl border border-[#e4e5e6] bg-white p-8 text-center shadow-[0_2px_6px_rgba(16,47,106,0.07)] sm:p-10">
+        <h1 className="text-3xl font-semibold tracking-tight text-[#18428f]">This patent could not be loaded</h1>
+        <p className="mt-3 text-base leading-7 text-slate-600">The patent service did not respond as expected. Please try again.</p>
+        <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+          <button type="button" onClick={onRetry} className={cn('rounded-full bg-[#18428f] px-6 py-3 text-sm font-semibold text-white transition hover:opacity-90', FOCUS)}>Try again</button>
+          <button type="button" onClick={onBack} className={cn('rounded-full border border-[#e4e5e6] bg-white px-6 py-3 text-sm font-semibold text-[#18428f] transition hover:bg-[#f7f7f8]', FOCUS)}>Back to PatIndex</button>
+        </div>
       </div>
     </main>
   </div>
